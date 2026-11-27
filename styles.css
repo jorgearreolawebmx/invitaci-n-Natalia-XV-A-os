@@ -171,7 +171,6 @@ body.iv-gal-abierta { overflow: hidden; }
   translate: 0 26px;
   transition: opacity .68s ease, translate .68s cubic-bezier(.2,.7,.2,1);
   transition-delay: var(--iv-reveal-delay, 0ms);
-  will-change: opacity, translate;
 }
 #iv-content .iv-obj.iv-scroll-reveal.iv-scroll-visible {
   opacity: var(--iv-reveal-opacity, 1) !important;
@@ -442,7 +441,6 @@ body.iv-gal-abierta { overflow: hidden; }
   translate: 0 22px;
   transition: opacity .62s ease, translate .62s cubic-bezier(.2,.7,.2,1);
   transition-delay: var(--iv-reveal-delay, 0ms);
-  will-change: opacity, translate;
 }
 #iv-content .iv-obj.iv-scroll-reveal.iv-scroll-visible {
   opacity: var(--iv-reveal-opacity, 1) !important;

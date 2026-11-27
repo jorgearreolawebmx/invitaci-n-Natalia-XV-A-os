@@ -82,3 +82,11 @@ MODIFICACIONES ADICIONALES
 - El video de fondo se ajustó al lienzo 9:16 para mostrar mejor los elementos laterales.
 - Se añadió una galería carrusel con las seis fotografías de infancia proporcionadas: permite deslizar, usar flechas, avanzar automáticamente cada 5 segundos y ampliar una foto al tocarla.
 - Se redujo el espacio sobrante al final y se acercó el sello de cierre a la sección de confirmación.
+
+OPTIMIZACION PARA GITHUB PAGES
+- El proyecto funciona como sitio estático: no requiere servidor, PHP, Node ni base de datos.
+- Mantén index.html, styles.css, design.js, script.js, custom.js y la carpeta assets juntos en el directorio publicado.
+- Las rutas de recursos son relativas para funcionar tanto en el dominio principal como en una URL de repositorio de GitHub Pages.
+- Las imágenes se optimizaron a WebP conservando transparencia; los videos se redujeron y se muestran con poster mientras esperan su reproducción.
+- El video del fondo se solicita después de abrir la invitación y la canción solo al primer toque. Esto reduce las descargas y la decodificación durante la portada.
+- El formulario de confirmación abre WhatsApp con el mensaje preparado; el invitado debe pulsar Enviar en WhatsApp.

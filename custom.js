@@ -56,15 +56,14 @@
     if (!audio) {
       audio = document.createElement('audio');
       audio.id = 'natalia-background-music';
-      audio.preload = 'auto';
+      audio.preload = 'none';
       audio.loop = true;
       audio.volume = 0.72;
-      audio.src = new URL(CONFIG.song, document.baseURI).href;
+      audio.dataset.musicSrc = new URL(CONFIG.song, document.baseURI).href;
       audio.setAttribute('playsinline', '');
       audio.setAttribute('aria-hidden', 'true');
       document.body.appendChild(audio);
-      // Inicia la precarga sin iniciar la reproducción.
-      try { audio.load(); } catch (error) { /* Algunos navegadores gestionan la carga automáticamente. */ }
+      // No se descarga la canción durante la portada: se solicita en el primer toque.
     }
 
     function reflect(playing) {
@@ -78,7 +77,10 @@
     function startMusicFromGesture() {
       if (!audio.paused) return;
       var promise;
-      try { promise = audio.play(); }
+      try {
+        if (!audio.getAttribute('src')) audio.src = audio.dataset.musicSrc;
+        promise = audio.play();
+      }
       catch (error) {
         reflect(false);
         console.warn('No se pudo iniciar la música:', error);
@@ -143,40 +145,47 @@
       node.classList.remove('iv-scroll-visible');
     });
 
-    var pending = 0;
-    function update() {
-      pending = 0;
-      var viewportHeight = window.innerHeight || document.documentElement.clientHeight || 800;
-      var activeTop = viewportHeight * 0.08;
-      var activeBottom = viewportHeight * 0.92;
-      var entering = [];
-      objects.forEach(function (node) {
-        if (!node.isConnected || node.hidden) return;
-        var rect = node.getBoundingClientRect();
-        var isInView = rect.bottom > activeTop && rect.top < activeBottom;
-        var isVisible = node.classList.contains('iv-scroll-visible');
-        if (isInView && !isVisible) entering.push({ node: node, top: rect.top });
-        else if (!isInView && isVisible) node.classList.remove('iv-scroll-visible');
+    if ('IntersectionObserver' in window) {
+      var observer = new IntersectionObserver(function (entries) {
+        // Si varios objetos entran juntos, aparecen en el orden vertical de la invitación.
+        entries.sort(function (a, b) { return a.boundingClientRect.top - b.boundingClientRect.top; });
+        entries.forEach(function (entry, index) {
+          var node = entry.target;
+          if (entry.isIntersecting) {
+            node.style.setProperty('--iv-reveal-delay', Math.min(index * 48, 192) + 'ms');
+            node.classList.add('iv-scroll-visible');
+          } else {
+            node.classList.remove('iv-scroll-visible');
+            node.style.setProperty('--iv-reveal-delay', '0ms');
+          }
+        });
+      }, { threshold: 0.01, rootMargin: '-7% 0px -7% 0px' });
+      objects.forEach(function (node) { observer.observe(node); });
+      document.addEventListener('wedditstudio:close', function () {
+        // Reinicia las apariciones para que la invitación entre limpia la próxima vez.
+        objects.forEach(function (node) { node.classList.remove('iv-scroll-visible'); });
       });
-      // Los objetos que entran juntos aparecen en orden vertical, de arriba hacia abajo.
-      entering.sort(function (a, b) { return a.top - b.top; });
-      entering.forEach(function (item, index) {
-        item.node.style.setProperty('--iv-reveal-delay', Math.min(index * 48, 240) + 'ms');
-        item.node.classList.add('iv-scroll-visible');
-      });
+    } else {
+      // Compatibilidad con navegadores antiguos, con trabajo agrupado por frame.
+      var pending = false;
+      function update() {
+        pending = false;
+        var height = window.innerHeight || 800;
+        objects.forEach(function (node) {
+          var rect = node.getBoundingClientRect();
+          var visible = rect.bottom > height * .07 && rect.top < height * .93;
+          node.classList.toggle('iv-scroll-visible', visible);
+        });
+      }
+      function schedule() {
+        if (pending) return;
+        pending = true;
+        window.requestAnimationFrame(update);
+      }
+      window.addEventListener('scroll', schedule, { passive: true });
+      window.addEventListener('resize', schedule, { passive: true });
+      schedule();
     }
-    function schedule() {
-      if (pending) return;
-      pending = window.requestAnimationFrame(update);
-    }
-
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule, { passive: true });
-    document.addEventListener('wedditstudio:open', schedule);
-    document.addEventListener('wedditstudio:close', schedule);
-    // Doble frame: el runtime termina de medir y escalar la mesa justo después del evento ready.
-    window.requestAnimationFrame(function () { window.requestAnimationFrame(schedule); });
-    window.setTimeout(schedule, 180);
   }
 
   function addLocationGuides(api) {
@@ -242,7 +251,7 @@
       hint.title = 'Abrir ' + location.label + ' en Google Maps';
 
       var hintImage = document.createElement('img');
-      hintImage.src = new URL('assets/toca_para_ver_ubicacion_flecha_izquierda.png', document.baseURI).href;
+      hintImage.src = new URL('assets/toca_para_ver_ubicacion_flecha_izquierda.webp', document.baseURI).href;
       hintImage.alt = '';
       hintImage.setAttribute('aria-hidden', 'true');
       hint.appendChild(hintImage);

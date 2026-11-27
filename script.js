@@ -1706,7 +1706,8 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
         var im = doc.createElement('img');
         im.src = f.src;
         im.alt = f.pie || '';
-        im.loading = i === 0 ? 'eager' : 'lazy';
+        im.loading = 'lazy';
+        im.decoding = 'async';
         im.style.objectFit = g.ajuste === 'contain' ? 'contain' : 'cover';
         d.appendChild(im);
         if (g.pies && f.pie) {
@@ -1817,21 +1818,32 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
         media.alt = o.name || '';
         media.draggable = false;
         media.decoding = 'async';
-        if (spaceName === 'invitation' && R.num(o.y) > 3000) media.loading = 'lazy';   // las imágenes lejanas se cargan al acercarse
+        if (spaceName === 'invitation') media.loading = 'lazy'; // todo el contenido espera a acercarse al viewport
+        if (spaceName === 'invitation' && R.num(o.y) > 1200) media.fetchPriority = 'low';
       } else {
         media.muted = o.muted !== false;
         if (media.muted) media.setAttribute('muted', '');
         media.loop = o.loop !== false;
         media.playsInline = true;
         media.setAttribute('playsinline', '');
-        media.preload = 'auto';
+        // La portada necesita solo metadatos para mostrar el primer fotograma. El video de
+        // fondo y cualquier video del contenido esperan hasta que realmente deban reproducirse.
+        if (spaceName === 'intro') {
+          media.preload = 'metadata';
+          media.poster = 'assets/intro_poster.webp';
+          media.src = o.src;
+        } else {
+          media.preload = 'none';
+          media.poster = 'assets/background_poster.webp';
+          media.setAttribute('data-iv-src', o.src);
+        }
         if (o.autoplay !== false) media.setAttribute('data-autoplay', 'true');
         else media.controls = true;   // sin reproducción automática, el invitado necesita los controles
         /* Si el navegador no sabe decodificar el archivo, la invitación quedaba en blanco sin decir nada:
            ni el invitado ni quien la diseñó sabían qué había pasado. Ahora aparece un aviso en su lugar. */
         media.addEventListener('error', function () { mediaFailed(el, o); });
       }
-      media.src = o.src;
+      if (o.type === 'image') media.src = o.src;
       el.appendChild(media);
     } else {
       var svg = R.svgEl(doc, 'svg', { width: Math.max(1, w), height: Math.max(1, h) }, el);
@@ -2507,10 +2519,25 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
     layoutPending = window.requestAnimationFrame(function () { layoutPending = 0; layout(); });
   }
 
+  function loadDeferredVideo(video) {
+    var source = video && video.getAttribute('data-iv-src');
+    if (source && !video.getAttribute('src')) {
+      video.setAttribute('src', source);
+      video.removeAttribute('data-iv-src');
+      try { video.load(); } catch (error) { /* el navegador puede cargarlo al reproducir */ }
+    }
+  }
+
+  function playVideo(video) {
+    loadDeferredVideo(video);
+    var promise = video.play();
+    if (promise && promise.catch) promise.catch(function () { /* un rechazo no debe detener el resto de la invitación */ });
+  }
+
   function playVideos(host, play) {
     var list = host.querySelectorAll('video[data-autoplay]');
     for (var i = 0; i < list.length; i++) {
-      if (play) { var promise = list[i].play(); if (promise && promise.catch) promise.catch(function () { /* el navegador exige un gesto del usuario */ }); }
+      if (play) playVideo(list[i]);
       else list[i].pause();
     }
   }
@@ -2583,7 +2610,7 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
     if (!('IntersectionObserver' in window)) { playVideos(content, true); return; }
     var observer = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {
-        if (entry.isIntersecting) { var promise = entry.target.play(); if (promise && promise.catch) promise.catch(function () {}); }
+        if (entry.isIntersecting) playVideo(entry.target);
         else entry.target.pause();
       });
     }, { threshold: 0.05 });
