@@ -1,0 +1,596 @@
+/* Weddit Studio 0.14.0 — estilos de la invitación exportada */
+:root {
+  --iv-frame-width: 430px;   /* ancho máximo de la columna móvil */
+  --iv-outer-intro: #56392f;        /* márgenes exteriores durante la portada */
+  --iv-outer-invitation: #efe4d8;   /* márgenes exteriores de la invitación */
+  --iv-intro-time: .9s;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+html { background: var(--iv-outer-invitation); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { min-height: 100vh; background: var(--iv-outer-invitation); font-family: Arial, Helvetica, sans-serif; overflow-x: hidden; }
+body.iv-locked { overflow: hidden; }
+
+/* ---------- columna móvil: el contenido se desplaza; el fondo queda fijo DENTRO de la columna ---------- */
+#iv-invitation { display: block; }
+.iv-column { position: relative; display: grid; width: 100%; max-width: var(--iv-frame-width); min-height: 100vh; min-height: 100lvh; margin: 0 auto; }
+#iv-fixed-bg { grid-area: 1 / 1; position: -webkit-sticky; position: sticky; top: 0; align-self: start; z-index: 0; width: 100%; height: 100vh; height: 100lvh; overflow: hidden; pointer-events: none; }
+#iv-content { grid-area: 1 / 1; position: relative; z-index: 1; width: 100%; overflow: hidden; }
+
+/* ---------- mesas, capas y objetos (medidas en píxeles de diseño; la mesa completa se escala) ---------- */
+.iv-artboard { position: absolute; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; }
+.iv-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.iv-layer[hidden], .iv-obj[hidden] { display: none; }
+.iv-obj { position: absolute; transform-origin: 50% 50%; pointer-events: auto; }
+.iv-obj > svg { display: block; overflow: visible; }
+.iv-media { overflow: hidden; }
+/* Aviso en lugar del hueco en blanco cuando el navegador no sabe decodificar el video. */
+.iv-media[data-media-error="true"] video { display: none; }
+.iv-media-error { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .7em; padding: 7%; box-sizing: border-box; text-align: center; background: #241d20; color: #f1d3d3;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-size: 20px; line-height: 1.4; }
+.iv-media-error strong { font-weight: 700; }
+.iv-media-error span { font-weight: 400; opacity: .82; font-size: .82em; }
+.iv-media > img, .iv-media > video { position: absolute; display: block; max-width: none; max-height: none; border: 0; }
+.iv-obj text { -webkit-user-select: none; user-select: none; }
+.iv-obj.iv-button { cursor: pointer; outline-offset: 4px; }
+.iv-obj.iv-button:focus-visible { outline: 2px solid #c89550; }
+.iv-button-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 5px 12px; text-align: center; line-height: 1.12; pointer-events: none; overflow: hidden; }
+.iv-popup { z-index: 20; }
+
+/* ---------- botón de música ---------- */
+/* ---------- botones de biblioteca e interruptores ---------- */
+.iv-obj.iv-uibtn, .iv-obj.iv-switch { cursor: pointer; outline-offset: 4px; -webkit-tap-highlight-color: transparent; }
+.iv-obj.iv-uibtn.iv-ui-inert { cursor: default; }
+.iv-obj.iv-uibtn > svg, .iv-obj.iv-switch > svg { display: block; overflow: visible; position: absolute; inset: 0; }
+.iv-obj.iv-uibtn { transition: transform var(--iv-ui-ms, 180ms) ease, filter var(--iv-ui-ms, 180ms) ease; }
+.iv-obj.iv-uibtn .iv-uibtn-hover { opacity: 0; transition: opacity var(--iv-ui-ms, 180ms) ease; }
+.iv-obj.iv-uibtn:hover:not(.iv-ui-inert) { transform: scale(var(--iv-ui-hover-scale, 1.03)); filter: brightness(var(--iv-ui-hover-bright, 1.06)); }
+.iv-obj.iv-uibtn:hover:not(.iv-ui-inert) .iv-uibtn-hover { opacity: 1; }
+.iv-obj.iv-uibtn:active:not(.iv-ui-inert) { transform: scale(var(--iv-ui-press-scale, .97)) translateY(var(--iv-ui-press-y, 0)); filter: brightness(var(--iv-ui-press-bright, .94)); }
+.iv-obj.iv-uibtn:focus-visible, .iv-obj.iv-switch:focus-visible { outline: 2px solid #c89550; }
+.iv-obj.iv-switch .iv-switch-on { transition: opacity var(--iv-ui-ms, 260ms) ease; }
+.iv-obj.iv-switch .iv-ui-knob { transition: transform var(--iv-ui-ms, 260ms) cubic-bezier(.32, .72, .35, 1), opacity var(--iv-ui-ms, 260ms) ease; }
+.iv-obj.iv-switch svg.iv-no-anim .iv-switch-on, .iv-obj.iv-switch svg.iv-no-anim .iv-ui-knob { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .iv-obj.iv-uibtn, .iv-obj.iv-uibtn .iv-uibtn-hover, .iv-obj.iv-switch .iv-switch-on, .iv-obj.iv-switch .iv-ui-knob { transition: none; }
+}
+
+.iv-obj.iv-music { cursor: pointer; outline-offset: 4px; }
+.iv-obj.iv-music:focus-visible { outline: 2px solid #c89550; }
+.iv-obj.iv-music > svg { display: block; overflow: visible; }
+.iv-obj.iv-music[data-blocked="true"] { animation: iv-music-wait 2.4s ease-in-out infinite; }
+@keyframes iv-music-wait { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.iv-music-volume { position: absolute; left: 0; margin: 0; accent-color: #c89550; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .iv-obj.iv-music[data-blocked="true"] { animation: none; } }
+
+/* ---------- portada (INTRO) ---------- */
+#iv-intro { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center; background: var(--iv-outer-intro); cursor: pointer; outline: 0;
+  transition: opacity var(--iv-intro-time) var(--iv-intro-ease, ease), transform var(--iv-intro-time) var(--iv-intro-ease, ease), filter var(--iv-intro-time) var(--iv-intro-ease, ease), clip-path var(--iv-intro-time) var(--iv-intro-ease, ease), visibility 0s linear var(--iv-intro-time); }
+#iv-intro-frame { position: relative; width: 100%; max-width: var(--iv-frame-width); height: 100%; overflow: hidden; }
+body.iv-opened #iv-intro { opacity: 0; visibility: hidden; pointer-events: none; }
+body.iv-opened.iv-t-slide #iv-intro { opacity: 1; transform: translateY(calc(-100% * var(--iv-intro-power, 1))); }
+body.iv-opened.iv-t-zoom #iv-intro { transform: scale(calc(1 + .12 * var(--iv-intro-power, 1))); }
+body.iv-opened.iv-t-blur #iv-intro { opacity: 0; filter: blur(calc(18px * var(--iv-intro-power, 1))); transform: scale(calc(1 + .04 * var(--iv-intro-power, 1))); }
+body.iv-opened.iv-t-wipe #iv-intro { opacity: 1; clip-path: inset(0 0 100% 0); }
+body.iv-opened.iv-t-slide-left #iv-intro { opacity: 1; transform: translateX(calc(-100% * var(--iv-intro-power, 1))); }
+/* ---------- 0.9.3: transiciones nuevas y dirección configurable ---------- */
+body.iv-opened.iv-t-dissolve #iv-intro { opacity: 0; filter: saturate(calc(1 - .6 * var(--iv-intro-power, 1))) brightness(calc(1 + .35 * var(--iv-intro-power, 1))); }
+body.iv-opened.iv-t-zoom-in #iv-intro { opacity: 0; transform: scale(calc(1 - .28 * var(--iv-intro-power, 1))); }
+body.iv-opened.iv-t-expand #iv-intro { opacity: 0; clip-path: circle(calc(0% + 0px) at 50% 50%); }
+#iv-intro { clip-path: circle(150% at 50% 50%); }
+body.iv-t-wipe.iv-dir-down.iv-opened #iv-intro { clip-path: inset(100% 0 0 0); }
+body.iv-t-wipe.iv-dir-left.iv-opened #iv-intro { clip-path: inset(0 100% 0 0); }
+body.iv-t-wipe.iv-dir-right.iv-opened #iv-intro { clip-path: inset(0 0 0 100%); }
+body.iv-t-slide.iv-dir-down.iv-opened #iv-intro { transform: translateY(calc(100% * var(--iv-intro-power, 1))); }
+body.iv-t-slide.iv-dir-left.iv-opened #iv-intro { transform: translateX(calc(-100% * var(--iv-intro-power, 1))); }
+body.iv-t-slide.iv-dir-right.iv-opened #iv-intro { transform: translateX(calc(100% * var(--iv-intro-power, 1))); }
+/* El botón de apertura se oculta mientras no le toque aparecer, y no estorba al pulsar la portada. */
+.iv-obj[data-intro-hidden="true"] { opacity: 0; pointer-events: none; transition: opacity .32s ease; }
+.iv-obj[data-intro-shown="true"] { transition: opacity .32s ease; }
+.iv-obj[data-intro-disabled="true"] { cursor: default; }
+/* Entrar sin ver la animación: una pastilla discreta abajo al centro, que no compita con la escena. */
+.iv-intro-skip {
+  position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); z-index: 30; cursor: pointer;
+  max-width: 78%; text-align: center;
+  background: rgba(255, 255, 255, .82); color: #4a3a2c; border: 1px solid rgba(0, 0, 0, .08);
+  border-radius: 999px; padding: 10px 22px; font-size: 12px; line-height: 1.3; letter-spacing: .06em;
+  text-transform: uppercase;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .14);
+  backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+}
+.iv-intro-skip:hover { background: rgba(255, 255, 255, .96); }
+@media (prefers-reduced-motion: no-preference) { .iv-intro-skip { transition: background .2s ease; } }
+body.iv-no-intro #iv-intro { display: none; }
+@media (prefers-reduced-motion: reduce) { #iv-intro { transition-duration: .01s; } }
+
+/* --- Galería (0.11) --- */
+[data-galeria] { position: relative; touch-action: pan-y; cursor: zoom-in; }
+.iv-gal-pista { position: absolute; inset: 0; }
+.iv-gal-foto { position: absolute; inset: 0; }
+.iv-gal-foto img { width: 100%; height: 100%; display: block; }
+.iv-gal-pie { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px 10px;
+  font: 13px/1.4 Georgia, serif; color: #fff; text-align: center;
+  background: linear-gradient(transparent, rgba(0,0,0,.62)); }
+
+/* deslizar: cada foto lleva su posición en el propio elemento, así no hay límite de cuántas */
+.iv-gal-deslizar { transform: translateX(calc(-100% * var(--iv-gal-i, 0))); transition: transform .5s cubic-bezier(.4,0,.2,1); }
+
+/* las demás transiciones apilan y cambian la opacidad o la escala */
+.iv-gal-fundido .iv-gal-foto, .iv-gal-acercar .iv-gal-foto, .iv-gal-apilar .iv-gal-foto {
+  opacity: 0; transition: opacity .55s ease, transform .55s ease; }
+.iv-gal-fundido .iv-gal-foto.es-actual, .iv-gal-acercar .iv-gal-foto.es-actual,
+.iv-gal-apilar .iv-gal-foto.es-actual { opacity: 1; }
+.iv-gal-acercar .iv-gal-foto { transform: scale(1.08); }
+.iv-gal-acercar .iv-gal-foto.es-actual { transform: scale(1); }
+.iv-gal-apilar .iv-gal-foto { transform: translateY(14px); }
+.iv-gal-apilar .iv-gal-foto.es-actual { transform: translateY(0); }
+
+.iv-gal-puntos { position: absolute; left: 0; right: 0; bottom: 9px; display: flex; gap: 6px;
+  justify-content: center; z-index: 3; }
+.iv-gal-puntos button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%;
+  opacity: .42; cursor: pointer; transition: opacity .25s, transform .25s; }
+.iv-gal-puntos button.es-actual { opacity: 1; transform: scale(1.3); }
+.iv-gal-flecha { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3;
+  width: 36px; height: 54px; border: 0; background: rgba(0,0,0,.22); border-radius: 6px;
+  font-size: 30px; line-height: 1; cursor: pointer; }
+.iv-gal-prev { left: 4px; } .iv-gal-next { right: 4px; }
+.iv-gal-vacio { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: #2a2f36; color: #8d969f; font: 14px/1.4 Arial, sans-serif; text-align: center; }
+
+.iv-gal-grande { position: fixed; inset: 0; z-index: 9999; background: rgba(8,8,10,.94);
+  display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 18px; }
+.iv-gal-grande img { max-width: 100%; max-height: 82vh; object-fit: contain; }
+.iv-gal-grande-pie { margin: 0; color: #e7e2da; font: 14px/1.5 Georgia, serif; text-align: center; max-width: 620px; }
+.iv-gal-grande .iv-gal-flecha { color: #fff; width: 44px; height: 66px; font-size: 38px; }
+.iv-gal-cerrar { position: absolute; top: 12px; right: 14px; width: 40px; height: 40px; border: 0;
+  border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
+body.iv-gal-abierta { overflow: hidden; }
+
+
+/* ================================================================ PERSONALIZACIÓN NATALIA
+   Controles específicos de esta invitación: sello de apertura, música, apariciones y RSVP. */
+
+/* El icono musical original conserva su imagen, pero ahora es un control accesible. */
+.iv-music-image-toggle {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  outline-offset: 5px;
+}
+.iv-music-image-toggle:focus-visible { outline: 2px solid #b98a43; border-radius: 50%; }
+.iv-music-image-toggle.iv-music-image-playing { animation: natalia-music-pulse 1.8s ease-in-out infinite; }
+@keyframes natalia-music-pulse {
+  0%, 100% { scale: 1; }
+  50% { scale: 1.045; }
+}
+
+/* Aparición progresiva de los objetos de la invitación, ordenados de arriba hacia abajo. */
+#iv-content .iv-obj.iv-scroll-reveal {
+  opacity: 0 !important;
+  translate: 0 26px;
+  transition: opacity .68s ease, translate .68s cubic-bezier(.2,.7,.2,1);
+  transition-delay: var(--iv-reveal-delay, 0ms);
+  will-change: opacity, translate;
+}
+#iv-content .iv-obj.iv-scroll-reveal.iv-scroll-visible {
+  opacity: var(--iv-reveal-opacity, 1) !important;
+  translate: 0 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  #iv-content .iv-obj.iv-scroll-reveal,
+  #iv-content .iv-obj.iv-scroll-reveal.iv-scroll-visible {
+    opacity: var(--iv-reveal-opacity, 1) !important;
+    translate: none;
+    transition: none;
+    will-change: auto;
+  }
+  .iv-music-image-toggle.iv-music-image-playing { animation: none; }
+}
+
+/* La zona sensible es transparente y coincide con el sello que aparece en el video de portada. */
+.iv-intro-seal-hit {
+  position: absolute;
+  z-index: 25;
+  left: 350px;
+  top: 630px;
+  width: 380px;
+  height: 390px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.iv-intro-seal-hit:focus-visible { outline: 2px dashed rgba(132, 31, 45, .75); outline-offset: 5px; }
+.iv-intro-instruction {
+  position: absolute;
+  z-index: 24;
+  left: 0;
+  top: 1085px;
+  width: 1080px;
+  margin: 0;
+  color: #76232e;
+  text-align: center;
+  font: 31px/1.25 Georgia, 'Times New Roman', serif;
+  letter-spacing: .3px;
+  pointer-events: none;
+}
+#iv-intro { cursor: default; }
+.iv-intro-skip {
+  background: transparent !important;
+  color: #76232e !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 8px 10px !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-transform: none !important;
+  letter-spacing: .02em !important;
+  font: 14px/1.4 Georgia, 'Times New Roman', serif !important;
+}
+.iv-intro-skip:hover { background: transparent !important; color: #4f1520 !important; }
+
+/* Confirmación sobre el espacio libre del marco barroco ya incluido en el diseño. */
+.iv-rsvp-natalia {
+  position: absolute;
+  z-index: 8;
+  left: 105px;
+  top: 305px;
+  width: 762px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: #70212c;
+  font-family: Georgia, 'Times New Roman', serif;
+  box-sizing: border-box;
+}
+.iv-rsvp-natalia[hidden] { display: none !important; }
+.iv-rsvp-natalia-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.iv-rsvp-natalia button,
+.iv-rsvp-natalia input { font-family: Georgia, 'Times New Roman', serif; box-sizing: border-box; }
+.iv-rsvp-choice {
+  min-width: 0;
+  height: 92px;
+  border: 3px solid #ad813e;
+  border-radius: 999px;
+  background: #f8eddf;
+  color: #76232e;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.05;
+  cursor: pointer;
+  padding: 8px 12px;
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.55);
+  -webkit-tap-highlight-color: transparent;
+}
+.iv-rsvp-choice[aria-pressed="true"] {
+  background: #812536;
+  color: #fff8ed;
+  border-color: #c79b52;
+}
+.iv-rsvp-natalia-details { display: flex; flex-direction: column; gap: 8px; }
+.iv-rsvp-natalia-details[hidden] { display: none !important; }
+.iv-rsvp-natalia input {
+  width: 100%;
+  height: 80px;
+  border: 2px solid #c29a5a;
+  border-radius: 16px;
+  background: rgba(255,250,242,.94);
+  color: #54202a;
+  font-size: 34px;
+  padding: 8px 22px;
+  outline: none;
+}
+.iv-rsvp-natalia input::placeholder { color: #8b6b5c; opacity: 1; }
+.iv-rsvp-natalia input:focus { border-color: #792333; box-shadow: 0 0 0 3px rgba(121,35,51,.12); }
+.iv-rsvp-natalia-send {
+  width: 100%;
+  min-height: 92px;
+  border: 3px solid #c89d58;
+  border-radius: 999px;
+  background: #812536;
+  color: #fff7e9;
+  font-size: 34px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 8px 18px;
+  -webkit-tap-highlight-color: transparent;
+}
+.iv-rsvp-natalia-send:active, .iv-rsvp-choice:active { transform: scale(.985); }
+.iv-rsvp-natalia-error {
+  min-height: 0;
+  margin: 0;
+  color: #812536;
+  font: 28px/1.2 Georgia, 'Times New Roman', serif;
+  text-align: center;
+}
+.iv-rsvp-natalia-error:empty { display: none; }
+.iv-rsvp-natalia-fallback {
+  color: #76232e;
+  font: 28px/1.2 Georgia, 'Times New Roman', serif;
+  text-align: center;
+  text-decoration: underline;
+}
+@media (prefers-reduced-motion: reduce) {
+  .iv-rsvp-natalia button { transition: none; }
+}
+
+
+/* Galería de recuerdos: carrusel táctil con encuadre completo y zoom delicado en cada foto. */
+.iv-gal-deslizar .iv-gal-foto {
+  width: 100%; height: 100%; right: auto; bottom: auto;
+}
+#iv-content .iv-childhood-gallery {
+  border: 3px solid #b58a47;
+  border-radius: 24px;
+  background: #f5eadb;
+  box-shadow: inset 0 0 0 5px rgba(255,255,255,.58), 0 8px 20px rgba(72,39,22,.13);
+}
+#iv-content .iv-childhood-gallery .iv-gal-foto img {
+  object-fit: contain;
+  padding: 14px;
+  transform-origin: center center;
+}
+#iv-content .iv-childhood-gallery .iv-gal-foto.es-actual img {
+  animation: natalia-childhood-zoom 5.4s ease-in-out infinite alternate;
+}
+@keyframes natalia-childhood-zoom {
+  from { transform: scale(1); }
+  to { transform: scale(1.045); }
+}
+#iv-content .iv-childhood-gallery .iv-gal-flecha {
+  width: 48px; height: 62px;
+  border: 1px solid rgba(181,138,71,.75);
+  border-radius: 999px;
+  background: rgba(104,31,47,.68);
+  color: #fff8eb !important;
+  font-family: Georgia, serif;
+}
+#iv-content .iv-childhood-gallery .iv-gal-puntos { bottom: 13px; }
+#iv-content .iv-childhood-gallery .iv-gal-puntos button {
+  width: 9px; height: 9px; border: 1px solid #fff3e3;
+}
+
+/* Indicaciones de Google Maps: aparecen un momento cuando cada ubicación entra en pantalla. */
+.iv-location-pin {
+  cursor: pointer;
+  transform-origin: 50% 50%;
+  transition: filter .25s ease;
+}
+.iv-location-pin:focus-visible { outline: 2px solid #b98a43; outline-offset: 5px; }
+.iv-location-pin.iv-location-pulse {
+  animation: natalia-location-pulse 1.15s ease-in-out 2;
+  filter: drop-shadow(0 0 7px rgba(149,40,51,.35));
+}
+@keyframes natalia-location-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.24); }
+}
+.iv-location-hint {
+  position: absolute;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 52px;
+  margin: 0;
+  padding: 3px 8px;
+  border: 0;
+  background: transparent;
+  color: #76232e;
+  font: italic 32px/1.15 Georgia, 'Times New Roman', serif;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(7px);
+  transition: opacity .35s ease, transform .35s ease, visibility .35s ease;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.iv-location-hint.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.iv-location-arrow {
+  color: #b58a47;
+  font-size: 1.22em;
+  font-style: normal;
+  animation: natalia-location-arrow 1.1s ease-in-out infinite;
+}
+.iv-location-arrow:last-child { animation-delay: .25s; }
+@keyframes natalia-location-arrow {
+  0%, 100% { transform: translateY(0); opacity: .7; }
+  50% { transform: translateY(-5px); opacity: 1; }
+}
+
+/* El sello final funciona como regreso al sobre de apertura. */
+.iv-closing-seal {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: filter .25s ease, scale .25s ease;
+}
+.iv-closing-seal:focus-visible { outline: 2px solid #b98a43; outline-offset: 6px; }
+.iv-closing-seal:active { scale: .96; }
+@media (hover:hover) {
+  .iv-closing-seal:hover { filter: brightness(1.07); scale: 1.035; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #iv-content .iv-childhood-gallery .iv-gal-foto.es-actual img,
+  .iv-location-pin.iv-location-pulse,
+  .iv-location-arrow { animation: none !important; }
+  .iv-location-hint { transition: none; }
+}
+
+
+/* --- Correcciones finales Natalia: apariciones reversibles, galería marfil y avisos de mapas --- */
+#iv-content .iv-obj.iv-scroll-reveal {
+  opacity: 0 !important;
+  translate: 0 22px;
+  transition: opacity .62s ease, translate .62s cubic-bezier(.2,.7,.2,1);
+  transition-delay: var(--iv-reveal-delay, 0ms);
+  will-change: opacity, translate;
+}
+#iv-content .iv-obj.iv-scroll-reveal.iv-scroll-visible {
+  opacity: var(--iv-reveal-opacity, 1) !important;
+  translate: 0 0;
+}
+
+/* La galería ya no tiene un bloque blanco: el fondo es papel cálido con filetes dorados. */
+#iv-content .iv-obj[data-iv-id="rect_veqv4i1gi"] { filter: none !important; }
+#iv-content .iv-childhood-gallery {
+  background: #f0dfcd !important;
+  border: 4px solid #b58a47 !important;
+  border-radius: 26px !important;
+  box-shadow: inset 0 0 0 5px rgba(255,248,235,.66), 0 5px 13px rgba(82,49,28,.12) !important;
+  overflow: hidden;
+}
+#iv-content .iv-childhood-gallery .iv-gal-foto { background: #f0dfcd; }
+#iv-content .iv-childhood-gallery .iv-gal-foto img {
+  object-fit: contain !important;
+  background: #f0dfcd;
+  padding: 16px;
+  transform-origin: center;
+}
+#iv-content .iv-childhood-gallery .iv-gal-foto.es-actual img {
+  animation: natalia-childhood-zoom 5.4s ease-in-out infinite alternate;
+}
+#iv-content .iv-childhood-gallery .iv-gal-flecha {
+  background: rgba(111,31,47,.78) !important;
+  border: 2px solid #c49a59 !important;
+  color: #fff8ed !important;
+}
+#iv-content .iv-childhood-gallery .iv-gal-puntos button { background: #85283a !important; }
+
+/* Indicaciones en una línea propia bajo la dirección; no pisan ningún texto de la invitación. */
+.iv-location-text-link { cursor: pointer; }
+.iv-location-text-link:focus-visible { outline: 2px solid #b58a47; outline-offset: 4px; }
+.iv-location-hint {
+  position: absolute;
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  height: 58px;
+  margin: 0;
+  padding: 4px 18px;
+  border: 2px solid rgba(181,138,71,.92);
+  border-radius: 999px;
+  background: rgba(248,237,222,.96);
+  color: #76232e;
+  font: italic 31px/1.1 Georgia, 'Times New Roman', serif;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(7px);
+  transition: opacity .32s ease, transform .32s ease, visibility .32s ease;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.62);
+}
+.iv-location-hint.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.iv-location-marker {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 31px;
+  width: 31px;
+  height: 31px;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #b58a47;
+  border-radius: 50% 50% 50% 8%;
+  background: #842536;
+  transform: rotate(-45deg);
+  box-shadow: 0 2px 5px rgba(73,34,29,.22);
+}
+.iv-location-marker-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #fff1dc;
+  box-shadow: 0 0 0 2px rgba(255,245,225,.3);
+}
+.iv-location-marker.is-pulsing { animation: natalia-marker-pulse .9s ease-in-out 2; }
+.iv-location-arrow { color: #b58a47; font-size: 1.22em; font-style: normal; animation: natalia-location-arrow 1s ease-in-out infinite; }
+@keyframes natalia-marker-pulse {
+  0%, 100% { scale: 1; }
+  50% { scale: 1.24; }
+}
+@media (max-width: 380px) {
+  .iv-location-hint { gap: 9px; font-size: 27px; padding: 3px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #iv-content .iv-obj.iv-scroll-reveal,
+  #iv-content .iv-obj.iv-scroll-reveal.iv-scroll-visible {
+    opacity: var(--iv-reveal-opacity, 1) !important;
+    translate: none;
+    transition: none;
+    will-change: auto;
+  }
+  .iv-location-marker.is-pulsing, .iv-location-arrow { animation: none !important; }
+  .iv-location-hint { transition: none; }
+}
+
+
+/* Indicadores de ubicación finales: pequeños, sin pastilla y con la flecha apuntando al edificio. */
+#iv-content .iv-location-hint {
+  position: absolute !important;
+  z-index: 16 !important;
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transform: translateX(5px) !important;
+  transition: opacity .45s ease, transform .45s ease, visibility .45s ease !important;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#iv-content .iv-location-hint img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+#iv-content .iv-location-hint.is-visible {
+  opacity: .96 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  transform: translateX(0) !important;
+}
+#iv-content .iv-location-hint:focus-visible {
+  outline: 1px dashed rgba(139,37,53,.55);
+  outline-offset: 2px;
+}
+@media (max-width: 390px) {
+  #iv-content .iv-location-hint { transform: translateX(3px) !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #iv-content .iv-location-hint { transition: none !important; }
+}
