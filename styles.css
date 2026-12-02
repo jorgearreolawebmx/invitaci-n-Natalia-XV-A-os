@@ -391,3 +391,6 @@ body.iv-returning #iv-intro { transition: opacity .01s linear, visibility 0s; }
   .iv-obj.natalia-scroll-reveal { transition: none !important; opacity: var(--nr-o, 1) !important; translate: none !important; scale: none !important; }
   #natalia-music-float[data-playing="true"], #iv-image_jirm7zwkm.is-visible > img { animation: none !important; }
 }
+
+/* --- Portada visible desde el primer instante: póster del sobre detrás del video --- */
+#iv-fixed-bg { background: #e9dcc8 url("assets/fondo_poster.webp") center / cover no-repeat; }

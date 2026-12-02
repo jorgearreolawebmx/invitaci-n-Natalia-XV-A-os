@@ -2197,13 +2197,18 @@ var ivWebRuntime = function ivWebRuntime(R, UI, INV) {
         media.draggable = false;
         media.decoding = 'async';
         if (spaceName === 'invitation' && R.num(o.y) > 3000) media.loading = 'lazy';   // las imágenes lejanas se cargan al acercarse
+        if (spaceName === 'invitation') media.setAttribute('fetchpriority', 'low');      // la portada se descarga primero
       } else {
         media.muted = o.muted !== false;
         if (media.muted) media.setAttribute('muted', '');
         media.loop = o.loop !== false;
         media.playsInline = true;
         media.setAttribute('playsinline', '');
-        media.preload = 'auto';
+        /* Carga ligera: el video de la portada se precarga y muestra su póster (primer fotograma) al
+           instante, incluso en iPhone y en el navegador de WhatsApp, que no cargan video sin un toque.
+           Los demás videos no descargan nada hasta que la invitación se abre. */
+        if (o.poster) media.poster = o.poster;
+        media.preload = spaceName === 'intro' ? 'auto' : 'none';
         if (o.autoplay !== false) media.setAttribute('data-autoplay', 'true');
         else media.controls = true;   // sin reproducción automática, el invitado necesita los controles
         /* Si el navegador no sabe decodificar el archivo, la invitación quedaba en blanco sin decir nada:
