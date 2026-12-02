@@ -45,6 +45,41 @@
     } else hint.classList.add('is-visible');
   }
 
+  /* ---------- «Toca para abrir el enlace»: indicación discreta bajo cada enlace ---------- */
+  var LINK_HINTS = [
+    { id: AMAZON_ID, gap: 20 },              // logo de Amazon
+    { id: 'image_vqnehh98n', gap: 22 },       // iglesia (mapa)
+    { id: 'image_zhiazynk8', gap: 24 }        // hotel (mapa)
+  ];
+  function designObject(api, id) {
+    var found = null, layers = (api.design && api.design.workspaces && api.design.workspaces.invitation.layers) || [];
+    layers.forEach(function (l) { (l.objects || []).forEach(function (x) { if (x.id === id) found = x; }); });
+    return found;
+  }
+  function setupLinkHints(api) {
+    var hints = [];
+    LINK_HINTS.forEach(function (item) {
+      var el = api.get(item.id), o = designObject(api, item.id);
+      if (!el || !o || !el.parentNode) return;
+      var hint = document.createElement('p');
+      hint.className = 'natalia-link-hint iv-obj natalia-scroll-reveal nr-text';
+      hint.setAttribute('data-hint-for', item.id);
+      hint.textContent = 'Toca para abrir el enlace';
+      hint.setAttribute('aria-hidden', 'true');          // el enlace ya tiene su propia etiqueta accesible
+      hint.style.top = (o.y + o.h + item.gap) + 'px';
+      hint.style.left = (o.x + o.w / 2 - 300) + 'px';    // centrada bajo el enlace (caja de 600)
+      el.parentNode.insertBefore(hint, el.nextSibling);
+      hints.push(hint);
+    });
+    if (!hints.length) return;
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) { e.target.classList.toggle('is-visible', e.isIntersecting); });
+      }, { threshold: 0.1 });
+      hints.forEach(function (h) { io.observe(h); });
+    } else hints.forEach(function (h) { h.classList.add('is-visible'); });
+  }
+
   /* ---------- Sello final: regresa directamente a la portada (sobre cerrado), sin animación de cierre ---------- */
   function backToCover(api) {
     if (!api.isOpen()) return;
@@ -74,6 +109,7 @@
     attached = true;
     setupAmazon(api);
     setupSeal(api);
+    setupLinkHints(api);
     var opener = api.get(INTRO_SEAL_ID);
     if (opener) opener.setAttribute('aria-label', 'Abrir la invitación');
   }

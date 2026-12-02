@@ -414,3 +414,10 @@ body.iv-returning #iv-intro { transition: opacity .01s linear, visibility 0s; }
     object-fit: fill;
   }
 }
+
+/* --- «Toca para abrir el enlace»: indicación discreta bajo cada enlace (medidas en unidades de diseño) --- */
+.natalia-link-hint {
+  position: absolute; width: 600px; margin: 0; text-align: center; pointer-events: none;
+  color: #8a2e3f; font: italic 400 31px/40px Georgia, "Times New Roman", serif; letter-spacing: .03em;
+}
+.iv-obj.natalia-scroll-reveal.natalia-link-hint.is-visible { opacity: .85; }
