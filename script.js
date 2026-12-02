@@ -1800,7 +1800,7 @@ var ivInvitadoCore = function ivInvitadoCore(R) {
 
 var ivWebRuntime = function ivWebRuntime(R, UI, INV) {
   'use strict';
-  var design = window.INVITAVECTOR_DESIGN;
+  var design = window.WEDDIT_STUDIO_DESIGN || window.INVITAVECTOR_DESIGN;
   if (!design) return;
   var options = window.INVITAVECTOR_OPTIONS || {};
   var doc = document, body = doc.body, settings = design.pageSettings || {}, spaces = design.workspaces || {};
@@ -2938,6 +2938,77 @@ var ivWebRuntime = function ivWebRuntime(R, UI, INV) {
   introFrame.appendChild(intro.el); fixedBg.appendChild(background.el); content.appendChild(invitation.el);
   setupObjectBehavior();
 
+  /** El reproductor sale del lienzo largo y se fija a la ventana para no desaparecer al hacer scroll. */
+  function setupFloatingMusicControl() {
+    var record = null;
+    for (var i = 0; i < musicRecords.length; i++) {
+      if (musicRecords[i].element && musicRecords[i].element.getAttribute('data-workspace') === 'invitation') { record = musicRecords[i]; break; }
+    }
+    if (!record) return;
+    var el = record.element;
+    el.id = 'natalia-music-float';
+    el.setAttribute('aria-label', 'Reproducir o pausar la música');
+    el.setAttribute('title', 'Música de la invitación');
+    doc.body.appendChild(el);
+  }
+  setupFloatingMusicControl();
+
+  /** Todos los objetos de la invitación se revelan al entrar en pantalla. Al salir se preparan
+      otra vez, de modo que el efecto se repite tanto al bajar como al subir por la página. */
+  var nataliaRevealObserver = null, nataliaRevealStarted = false;
+  function setupNataliaScrollReveal() {
+    if (nataliaRevealStarted) return;
+    nataliaRevealStarted = true;
+    var targets = [];
+    /* Cada tipo de elemento entra a su manera: textos suben un poco, fotografías y marcos crecen
+       suavemente, adornos solo aparecen. Las clases solo cambian opacity/translate/scale, que no
+       alteran el flujo, así que nunca hay saltos de altura. */
+    function kindOf(o) {
+      var name = String(o.name || '').toLowerCase();
+      if (o.type === 'text') return 'text';
+      if (o.type === 'ellipse' || o.clipRole === 'content') return 'photo';
+      if (o.type === 'path' || name.indexOf('ornament') >= 0) return 'ornament';
+      if (o.id === 'image_jirm7zwkm') return 'seal';
+      return 'image';
+    }
+    objectRecords.forEach(function (record) {
+      if (record.workspace !== 'invitation' || record.object.type === 'music') return;
+      var el = record.element;
+      if (!el || el.hidden || el.getAttribute('data-clip-role') === 'mask') return;
+      /* La opacidad propia del diseño pasa a una variable: así el estado oculto sí oculta todo
+         (antes los marcos con opacidad 92 % se quedaban visibles como círculos vacíos). */
+      if (el.style.opacity !== '') { el.style.setProperty('--nr-o', el.style.opacity); el.style.opacity = ''; }
+      el.classList.add('natalia-scroll-reveal', 'nr-' + kindOf(record.object));
+      el.__nrY = R.num(record.object.y);
+      targets.push(el);
+    });
+    if (!targets.length) return;
+    if (!('IntersectionObserver' in window)) {
+      targets.forEach(function (el) { el.classList.add('is-visible'); });
+      return;
+    }
+    nataliaRevealObserver = new IntersectionObserver(function (entries) {
+      /* Los que entran juntos aparecen escalonados de arriba hacia abajo (al subir, de abajo hacia
+         arriba), para que la página no se sienta estática ni todo aparezca de golpe. */
+      var entering = [];
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) entering.push(entry);
+        else { entry.target.classList.remove('is-visible'); entry.target.style.transitionDelay = ''; }
+      });
+      var goingUp = entering.length && entering[0].boundingClientRect.top < 0;
+      entering.sort(function (a, b) { return goingUp ? b.target.__nrY - a.target.__nrY : a.target.__nrY - b.target.__nrY; });
+      var lastY = null, step = -1;
+      entering.forEach(function (entry) {
+        var y = entry.target.__nrY;
+        if (lastY === null || Math.abs(y - lastY) > 24) step++;   // piezas de una misma foto (marco y foto) van juntas
+        lastY = y;
+        entry.target.style.transitionDelay = Math.min(step, 6) * 90 + 'ms';
+        entry.target.classList.add('is-visible');
+      });
+    }, { threshold: 0.06, rootMargin: '0px 0px -6% 0px' });
+    targets.forEach(function (el) { nataliaRevealObserver.observe(el); });
+  }
+
   /** Escala cada mesa al tamaño real: contenido al ancho de la columna; fondo y portada cubriendo su pantalla sin deformarse. */
   function layout() {
     var columnWidth = column.clientWidth || 1;
@@ -2989,6 +3060,7 @@ var ivWebRuntime = function ivWebRuntime(R, UI, INV) {
     opened = true;
     body.classList.remove('iv-intro-playing');
     body.classList.add('iv-opened');
+    setupNataliaScrollReveal();
     pendingVisibleEffects.splice(0).forEach(function (item) { observeEffectVisibility(item.element, item.effect); });
     body.classList.remove('iv-locked');
     window.scrollTo(0, 0);
@@ -3006,6 +3078,7 @@ var ivWebRuntime = function ivWebRuntime(R, UI, INV) {
    */
   function open(transitionOverride) {
     if (opened) return;
+    startAutoMusic(true); // la llamada ocurre dentro del gesto de tocar el sobre
     if (escena.modo === 'manual' && escena.hayAnimacion) {
       escena.arrancar(transitionOverride);
       return;
@@ -3022,15 +3095,47 @@ var ivWebRuntime = function ivWebRuntime(R, UI, INV) {
   }
 
   /** Primer botón de música con «intentar sonar al entrar»: se prueba, y si el navegador lo impide, se espera un toque. */
-  function startAutoMusic() {
+  function startAutoMusic(fromGesture) {
+    var selected = null;
     for (var i = 0; i < musicRecords.length; i++) {
       var record = musicRecords[i];
-      if (record.config && record.config.autoplay && record.src) { player.play(record, false); return; }
+      if (!record.src) continue;
+      if (record.config && record.config.autoplay) { selected = record; break; }
+      if (fromGesture && !selected) selected = record;
     }
+    if (!selected) return;
+    var current = player.state();
+    if (current.playing && player.isCurrent(selected)) return;
+    player.play(selected, !!fromGesture);
+  }
+
+  /**
+   * Natalia: regreso a la portada después de la animación de cierre del sobre. Pausa la música y los
+   * videos, devuelve el scroll al inicio y deja la escena de apertura en su primer fotograma.
+   */
+  function volverALaPortada() {
+    if (!opened) return false;
+    player.pause();
+    playVideos(fixedBg, false);
+    playVideos(content, false);
+    body.classList.add('iv-returning');
+    body.classList.remove('iv-no-intro');
+    body.classList.remove('iv-opened');
+    window.scrollTo(0, 0);
+    body.classList.add('iv-locked');
+    introHost.removeAttribute('aria-hidden');
+    opened = false;
+    escena.reiniciar();
+    window.setTimeout(function () { body.classList.remove('iv-returning'); }, 1200);
+    fire('wedditstudio:close');
+    return true;
   }
 
   /** Los videos del contenido solo se reproducen mientras están a la vista. */
+  var contentVideosWatched = false;
   function watchContentVideos() {
+    if (contentVideosWatched) { playVideos(content, true); return; }
+    contentVideosWatched = true;
     var list = content.querySelectorAll('video[data-autoplay]');
     if (!list.length) return;
     if (!('IntersectionObserver' in window)) { playVideos(content, true); return; }
@@ -3048,6 +3153,8 @@ var ivWebRuntime = function ivWebRuntime(R, UI, INV) {
     /** Devuelve el elemento de un objeto por su id de diseño o su «ID para desarrollo». */
     get: function (id) { return elements[id] || doc.getElementById('iv-' + id) || null; },
     open: open, isOpen: function () { return opened; }, layout: layout,
+    /** Natalia: cierra el sobre y deja otra vez la portada lista para abrirse. */
+    close: volverALaPortada,
     /** La escena de apertura, para poder probarla y para quien quiera gobernarla desde fuera. */
     intro: {
       state: function () { return escena.estado(); },
@@ -3175,6 +3282,7 @@ var ivWebRuntime = function ivWebRuntime(R, UI, INV) {
      */
     function arrancar(transicion) {
       if (estado !== 'idle') return false;          // ya está en marcha o ya se abrió: no se reinicia
+      startAutoMusic(true); // reproducir desde el mismo toque que inicia la apertura
       if (!hayAnimacion) { estado = 'transitioning'; abrirDeVerdad(transicion); return true; }
       estado = 'playing';
       body.classList.add('iv-intro-playing');
@@ -3297,10 +3405,20 @@ var ivWebRuntime = function ivWebRuntime(R, UI, INV) {
       return true;
     }
 
+    /** Natalia: el sobre vuelve a cerrarse. La escena regresa a «idle» con el video en su primer
+        fotograma, así el invitado puede volver a abrir la invitación tocando el sello. */
+    function reiniciar() {
+      limpiarVigilantes();
+      estado = 'idle';
+      body.classList.remove('iv-intro-playing', 'iv-intro-finishing');
+      colocarAlPrincipio();
+    }
+
     return {
       modo: modo,
       hayAnimacion: hayAnimacion,
       estado: function () { return estado; },
+      reiniciar: reiniciar,
       marcarAbierta: function () { estado = 'opened'; },
       colocarAlPrincipio: colocarAlPrincipio,
       arrancar: arrancar,

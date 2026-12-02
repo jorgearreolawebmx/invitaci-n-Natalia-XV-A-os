@@ -10,19 +10,34 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<!-- PORTADA: se construye desde el espacio INTRO del diseño -->
 <div id="iv-intro" aria-label="Portada de la invitación"><div id="iv-intro-frame"></div></div>
-
-<!-- INVITACIÓN: columna móvil con el FONDO FIJO detrás y el contenido desplazable encima -->
 <main id="iv-invitation" aria-label="Invitación digital">
   <div class="iv-column" id="iv-column">
     <div id="iv-fixed-bg" aria-hidden="true"></div>
     <div id="iv-content"></div>
   </div>
 </main>
+<!-- Formulario de nombre: se abre después de elegir una respuesta en el marco de confirmación. -->
+<div id="natalia-rsvp-modal" class="natalia-rsvp-backdrop" role="dialog" aria-modal="true" aria-labelledby="natalia-rsvp-title" aria-hidden="true" hidden>
+  <section class="natalia-rsvp-card">
+    <button id="natalia-rsvp-close" class="natalia-rsvp-close" type="button" aria-label="Cerrar">×</button>
+    <div class="natalia-rsvp-ornament" aria-hidden="true">❧ ✦ ❧</div>
+    <p class="natalia-rsvp-kicker">XV años · Natalia Guadalupe</p>
+    <h2 id="natalia-rsvp-title">¡Gracias por responder!</h2>
+    <p id="natalia-rsvp-selected" class="natalia-rsvp-copy"></p>
+    <label class="natalia-rsvp-label" for="natalia-rsvp-name">Escribe tu nombre</label>
+    <input id="natalia-rsvp-name" type="text" maxlength="100" autocomplete="name" placeholder="Nombre y apellido">
+    <button id="natalia-rsvp-send" class="natalia-rsvp-send" type="button">CONTINUAR A WHATSAPP</button>
+    <p id="natalia-rsvp-feedback" class="natalia-rsvp-feedback" aria-live="polite"></p>
+    <p class="natalia-rsvp-note">WhatsApp abrirá tu mensaje para que puedas enviarlo.</p>
+    <div class="natalia-rsvp-ornament bottom" aria-hidden="true">✦</div>
+  </section>
+</div>
 <noscript>Esta invitación necesita JavaScript para mostrarse.</noscript>
 <script src="design.js"></script>
 <script src="script.js"></script>
+<script src="rsvp-modal.js"></script>
+<script src="natalia-cierre.js"></script>
 <script>
 window.addEventListener('load', function () {
   if (window.InvitaVector) return;
