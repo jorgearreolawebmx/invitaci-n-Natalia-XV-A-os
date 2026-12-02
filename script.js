@@ -1,4 +1,4 @@
-/* Weddit Studio 0.14.0 — programa de la invitación exportada.
+/* Weddit Studio 0.14.3 — programa de la invitación exportada.
  * No edites design.js a mano: se genera desde el editor. Para añadir interacciones crea tu propio archivo y usa
  * los ids «iv-…» de cada objeto o la API window.WedditStudio (alias compatible: window.InvitaVector).
  */
@@ -303,7 +303,14 @@ var ivRenderCore = function ivRenderCore() {
         transform: t }, nodo);
       if (num(maskObj.letterSpacing)) tnode.setAttribute('letter-spacing', num(maskObj.letterSpacing));
       tnode.style.whiteSpace = 'pre';
-      for (var li = 0; li < tlines.length; li++) {
+      var mlayout = textoAvanzado(maskObj) ? (opts.maskLayout || maskObj.layout || null) : null;
+      if (mlayout) {
+        if (maskObj.kerning === 'none') tnode.style.fontKerning = 'none';
+        var mtt = textTransform(maskObj);
+        if (mtt) tnode.setAttribute('transform', t + ' ' + mtt);
+        tnode.setAttribute('text-anchor', 'start');
+        drawComposed(doc, tnode, mlayout);
+      } else for (var li = 0; li < tlines.length; li++) {
         svgEl(doc, 'tspan', { x: tx, y: ts + li * tlh }, tnode).textContent = tlines[li];
       }
     } else {
@@ -545,10 +552,92 @@ var ivRenderCore = function ivRenderCore() {
       if (num(o.letterSpacing)) text.setAttribute('letter-spacing', num(o.letterSpacing));
       text.style.whiteSpace = 'pre';
       text.style.paintOrder = 'stroke';
+      var composed = textoAvanzado(o) ? (options.layout || o.layout || null) : null;
+      if (composed) {
+        if (o.kerning === 'none') text.style.fontKerning = 'none';
+        var tt = textTransform(o); if (tt) text.setAttribute('transform', tt);
+        text.setAttribute('text-anchor', 'start');
+        drawComposed(doc, text, composed);
+        return text;
+      }
       for (var i = 0; i < lines.length; i++) svgEl(doc, 'tspan', { x: x, y: size + i * lineHeight }, text).textContent = lines[i];
       return text;
     }
     return null;
+  }
+
+  /* ---------------------------------------------------------------- tipografía avanzada (0.14.1)
+   * Justificado, sangría de primera línea, espacio antes/después de párrafo, escala horizontal/vertical y
+   * kerning. Solo se usa si el texto tiene alguna de esas propiedades: un texto sin ellas se dibuja con el
+   * camino de siempre, idéntico a versiones anteriores.
+   */
+  function textoAvanzado(o) {
+    return !!o && o.type === 'text' && (o.align === 'justify' || num(o.indent) !== 0 || num(o.paraBefore) !== 0 || num(o.paraAfter) !== 0
+      || num(o.scaleX, 100) !== 100 || num(o.scaleY, 100) !== 100 || o.kerning === 'none');
+  }
+  /** Renglones con su párrafo: [{ t, para, first, last }]. measure(cadena) → ancho sin escalar. */
+  function layoutTextFull(o, measure) {
+    var paragraphs = String(o.text === undefined || o.text === null ? '' : o.text).split('\n');
+    var sx = Math.max(0.01, num(o.scaleX, 100) / 100), indent = num(o.indent);
+    var area = o.textMode !== 'point' && num(o.w) > 0 && !!measure, maxWidth = num(o.w) / sx, out = [];
+    for (var p = 0; p < paragraphs.length; p++) {
+      var lines = [];
+      if (!area) lines = [paragraphs[p]];
+      else {
+        var words = paragraphs[p].split(' '), line = '';
+        for (var i = 0; i < words.length; i++) {
+          var candidate = i === 0 ? words[i] : line + ' ' + words[i];
+          var limite = maxWidth - (lines.length === 0 ? indent : 0);
+          if (i > 0 && line !== '' && measure(candidate) > limite) { lines.push(line); line = words[i]; }
+          else line = candidate;
+        }
+        lines.push(line);
+      }
+      for (var k = 0; k < lines.length; k++) out.push({ t: lines[k], para: p, first: k === 0, last: k === lines.length - 1 });
+    }
+    return out;
+  }
+  /** Posiciones finales (sin escalar): { items: [{ t, x, y, anchor, words? }], width, height }. */
+  function composeText(o, info, measure) {
+    var size = num(o.fontSize, 52), lh = num(o.lineHeight, size * 1.2), sx = Math.max(0.01, num(o.scaleX, 100) / 100);
+    var before = num(o.paraBefore), after = num(o.paraAfter), indent = num(o.indent);
+    var w = num(o.w) / sx, align = o.align || 'left', items = [], y = size, ancho = 0;
+    for (var i = 0; i < info.length; i++) {
+      var r = info[i];
+      if (i > 0) { y += lh; if (r.first) y += after + before; }
+      var sangria = r.first ? indent : 0, it = { t: r.t, y: y, x: 0, anchor: 'start' };
+      var natural = measure ? measure(r.t) : 0;
+      if (align === 'center') { it.x = w / 2; it.anchor = 'middle'; }
+      else if (align === 'right') { it.x = w; it.anchor = 'end'; }
+      else {
+        it.x = sangria;
+        var palabras = r.t.split(' ').filter(function (x) { return x !== ''; });
+        if (align === 'justify' && !r.last && palabras.length > 1 && measure && o.textMode !== 'point') {
+          var anchos = palabras.map(function (x) { return measure(x); }), suma = 0;
+          for (var a = 0; a < anchos.length; a++) suma += anchos[a];
+          var hueco = (w - sangria - suma) / (palabras.length - 1), cx = sangria;
+          it.words = [];
+          for (var b = 0; b < palabras.length; b++) { it.words.push({ t: palabras[b], x: Math.round(cx * 100) / 100 }); cx += anchos[b] + hueco; }
+          natural = w - sangria;
+        }
+      }
+      ancho = Math.max(ancho, natural + sangria);
+      items.push(it);
+    }
+    return { items: items, width: ancho, height: y + size * 0.25 };
+  }
+  /** Dibuja los renglones compuestos dentro de un <text>. */
+  function drawComposed(doc, text, layout) {
+    for (var i = 0; i < layout.items.length; i++) {
+      var it = layout.items[i];
+      if (it.words) {
+        for (var j = 0; j < it.words.length; j++) svgEl(doc, 'tspan', { x: it.words[j].x, y: it.y, 'text-anchor': 'start' }, text).textContent = it.words[j].t;
+      } else svgEl(doc, 'tspan', { x: it.x, y: it.y, 'text-anchor': it.anchor }, text).textContent = it.t;
+    }
+  }
+  function textTransform(o) {
+    var sx = num(o.scaleX, 100) / 100, sy = num(o.scaleY, 100) / 100;
+    return sx !== 1 || sy !== 1 ? 'scale(' + sx + ' ' + sy + ')' : null;
   }
 
   /** Divide el texto en renglones. measure(cadena) → anchura en píxeles de documento con la fuente del objeto. */
@@ -569,7 +658,8 @@ var ivRenderCore = function ivRenderCore() {
   }
 
   return { NS: NS, num: num, svgEl: svgEl, fontStack: fontStack, mediaBox: mediaBox, scalePath: scalePath, gradientPaint: gradientPaint, gradientStops: gradientStops, gradientLine: gradientLine, fadeCss: fadeCss, clipPathFor: clipPathFor, drawCountdown: drawCountdown,
-    drawVector: drawVector, drawMusic: drawMusic, musicIconPath: musicIconPath, musicIcons: MUSIC_ICONS, rgbaFrom: rgbaFrom, layoutText: layoutText };
+    drawVector: drawVector, drawMusic: drawMusic, musicIconPath: musicIconPath, musicIcons: MUSIC_ICONS, rgbaFrom: rgbaFrom, layoutText: layoutText,
+    textoAvanzado: textoAvanzado, layoutTextFull: layoutTextFull, composeText: composeText };
 };
 
 var ivUiCore = function ivUiCore(R) {
@@ -1426,7 +1516,289 @@ var ivUiCore = function ivUiCore(R) {
   };
 };
 
-var ivWebRuntime = function ivWebRuntime(R, UI) {
+var ivInvitadoCore = function ivInvitadoCore(R) {
+  'use strict';
+  function num(v, d) { var n = Number(v); return isFinite(n) ? n : (d || 0); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function txt(v, max, d) { var s = v === undefined || v === null ? (d === undefined ? '' : d) : String(v); return s.slice(0, max || 400); }
+  function color(v, d) { return /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(String(v || '')) ? String(v) : d; }
+
+  /* ================================================================ números en letra (para «DOS PASES») */
+  var UNIDADES = ['CERO', 'UN', 'DOS', 'TRES', 'CUATRO', 'CINCO', 'SEIS', 'SIETE', 'OCHO', 'NUEVE', 'DIEZ', 'ONCE', 'DOCE', 'TRECE',
+    'CATORCE', 'QUINCE', 'DIECISÉIS', 'DIECISIETE', 'DIECIOCHO', 'DIECINUEVE', 'VEINTE', 'VEINTIÚN', 'VEINTIDÓS', 'VEINTITRÉS',
+    'VEINTICUATRO', 'VEINTICINCO', 'VEINTISÉIS', 'VEINTISIETE', 'VEINTIOCHO', 'VEINTINUEVE'];
+  var DECENAS = { 3: 'TREINTA', 4: 'CUARENTA', 5: 'CINCUENTA', 6: 'SESENTA', 7: 'SETENTA', 8: 'OCHENTA', 9: 'NOVENTA' };
+  /** 1 → «UN», 2 → «DOS», 21 → «VEINTIÚN», 31 → «TREINTA Y UN» (forma que va delante de «PASES»). */
+  function enLetras(n) {
+    n = Math.floor(num(n));
+    if (n < 0 || n > 99) return String(n);
+    if (n < 30) return UNIDADES[n];
+    var d = Math.floor(n / 10), u = n % 10;
+    return DECENAS[d] + (u ? ' Y ' + UNIDADES[u] : '');
+  }
+  /** Sustituye {n}, {LETRAS}, {letras}, {Letras}, {PASES}, {pases} en un formato. */
+  function formatoPases(formato, n) {
+    n = Math.max(0, Math.floor(num(n)));
+    var L = enLetras(n), uno = n === 1;
+    var cap = L.charAt(0) + L.slice(1).toLowerCase();
+    return String(formato || '{LETRAS} {PASES}')
+      .replace(/\{n\}/g, String(n))
+      .replace(/\{LETRAS\}/g, L).replace(/\{letras\}/g, L.toLowerCase()).replace(/\{Letras\}/g, cap)
+      .replace(/\{PASES\}/g, uno ? 'PASE' : 'PASES').replace(/\{pases\}/g, uno ? 'pase' : 'pases').replace(/\{Pases\}/g, uno ? 'Pase' : 'Pases');
+  }
+
+  /* ================================================================ RSVP: modelo */
+  var RSVP_TEXTOS = {
+    pases1: 'Tienes {n} pase reservado.',
+    pasesN: 'Tienes {n} pases reservados.',
+    pregunta: '¿Cuántas personas asistirán?',
+    si: 'Sí, asistiré',
+    no: 'No podré asistir',
+    guardando: 'Guardando tu respuesta…',
+    ok: 'Tu confirmación quedó registrada.',
+    okNo: 'Registramos que no podrás acompañarnos. Gracias por avisar.',
+    yaSi: 'Confirmaste {c} de {n}. Gracias.',
+    yaNo: 'Indicaste que no podrás acompañarnos.',
+    sinEnlace: 'Para confirmar tu asistencia abre el enlace personal que te enviaron los organizadores.',
+    sinServicio: 'La confirmación en línea todavía no está disponible. Comunícate con los organizadores.',
+    general: 'Pase general · 1 persona',
+    generalNombre: 'Escribe tu nombre completo'
+  };
+  var RSVP_ESTILO = {
+    fuente: 'Georgia', color: '#f5ede1', colorNombre: '#ffffff', tamNombre: 54, tamTexto: 30, alinear: 'center',
+    fondo: '#00000000', radio: 0, relleno: 50,
+    botonFondo: '#00000000', botonTexto: '#f5ede1', botonBorde: '#f5ede1', botonRadio: 999, botonTam: 26, botonMayus: true,
+    siFondo: '#ffffff24', siTexto: '#ffffff', selFondo: '#00000000', selTexto: '#f5ede1', colorOk: '#b9e4c3', colorError: '#ffb4ab'
+  };
+  var RSVP_ESTADOS = [['formulario', 'Formulario'], ['confirmado', 'Ya confirmó'], ['no', 'No asistirá'], ['sin-enlace', 'Sin enlace'], ['error', 'Error']];
+
+  function rsvpNormalize(raw) {
+    var s = raw && typeof raw === 'object' ? raw : {}, t = s.textos || {}, e = s.estilo || {}, m = s.muestra || {};
+    var textos = {}, estilo = {}, k;
+    for (k in RSVP_TEXTOS) textos[k] = txt(t[k], 300, RSVP_TEXTOS[k]);
+    for (k in RSVP_ESTILO) {
+      var d = RSVP_ESTILO[k];
+      if (typeof d === 'number') estilo[k] = clamp(num(e[k], d), 0, k === 'botonRadio' ? 999 : 400);
+      else if (typeof d === 'boolean') estilo[k] = e[k] === undefined ? d : !!e[k];
+      else if (k === 'fuente') estilo[k] = txt(e[k], 120, d) || d;
+      else if (k === 'alinear') estilo[k] = ['left', 'center', 'right'].indexOf(e[k]) >= 0 ? e[k] : d;
+      else estilo[k] = color(e[k], d);
+    }
+    var vista = s.vista, okVista = false;
+    for (var i = 0; i < RSVP_ESTADOS.length; i++) if (RSVP_ESTADOS[i][0] === vista) okVista = true;
+    return { textos: textos, estilo: estilo, vista: okVista ? vista : 'formulario',
+      muestra: { nombre: txt(m.nombre, 120, 'Familia Pérez López') || 'Familia Pérez López', pases: clamp(Math.round(num(m.pases, 4)), 1, 50) } };
+  }
+
+  /** rgba() a partir de #rrggbb o #rrggbbaa (lo que guardan los colores con transparencia). */
+  function rgba(c) {
+    var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$/i.exec(String(c || ''));
+    if (!m) return 'transparent';
+    var a = m[4] === undefined ? 1 : parseInt(m[4], 16) / 255;
+    return 'rgba(' + parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) + ',' + (Math.round(a * 1000) / 1000) + ')';
+  }
+
+  function rsvpVars(cfg) {
+    var e = cfg.estilo, f = R && R.fontStack ? R.fontStack(e.fuente) : e.fuente;
+    return '--r-font:' + f + ';--r-color:' + rgba(e.color) + ';--r-nombre:' + rgba(e.colorNombre) + ';--r-tn:' + e.tamNombre + 'px;--r-tt:' + e.tamTexto + 'px;' +
+      '--r-align:' + e.alinear + ';--r-bg:' + rgba(e.fondo) + ';--r-radius:' + e.radio + 'px;--r-pad:' + e.relleno + 'px;' +
+      '--r-btn-bg:' + rgba(e.botonFondo) + ';--r-btn-color:' + rgba(e.botonTexto) + ';--r-btn-border:' + rgba(e.botonBorde) + ';--r-btn-radius:' + e.botonRadio + 'px;--r-btn-size:' + e.botonTam + 'px;' +
+      '--r-btn-case:' + (e.botonMayus ? 'uppercase' : 'none') + ';--r-si-bg:' + rgba(e.siFondo) + ';--r-si-color:' + rgba(e.siTexto) + ';' +
+      '--r-sel-bg:' + rgba(e.selFondo) + ';--r-sel-color:' + rgba(e.selTexto) + ';--r-ok:' + rgba(e.colorOk) + ';--r-err:' + rgba(e.colorError);
+  }
+
+  /** CSS del formulario. Las medidas van en el espacio del diseño (1080 px de ancho): la invitación lo escala. */
+  function rsvpCss() {
+    return '\n/* --- Confirmación de asistencia (0.14.3: diseño editable con variables) --- */\n' +
+      '.iv-rsvp { box-sizing: border-box; width: 100%; padding: var(--r-pad, 50px); text-align: var(--r-align, center);\n' +
+      '  font-family: var(--r-font, Georgia, "Times New Roman", serif); color: var(--r-color, inherit); background: var(--r-bg, transparent);\n' +
+      '  border-radius: var(--r-radius, 0); }\n' +
+      /* dentro de la invitación el bloque es un objeto posicionado (.iv-obj) y conserva su caja; fuera, ocupa su sitio */
+      '.iv-rsvp:not(.iv-obj) { position: relative; min-height: 100%; }\n' +
+      '.iv-obj.iv-rsvp { overflow: hidden; }\n' +
+      '.iv-rsvp p { margin: 0; }\n' +
+      '.iv-rsvp-nombre { margin: 0 0 10px !important; font-size: var(--r-tn, 54px); line-height: 1.2; color: var(--r-nombre, inherit); }\n' +
+      '.iv-rsvp-pases { margin: 0 0 32px !important; font-size: calc(var(--r-tt, 30px) * 1.06); opacity: .82; }\n' +
+      '.iv-rsvp-estado { margin: 0 0 28px !important; font-size: calc(var(--r-tt, 30px) * 1.06); }\n' +
+      '.iv-rsvp-estado:empty { display: none; }\n' +
+      '.iv-rsvp-fila { display: flex; align-items: center; justify-content: var(--r-justify, center); gap: 22px; margin-bottom: 32px; font-size: var(--r-tt, 30px); flex-wrap: wrap; }\n' +
+      '.iv-rsvp-fila select { font: inherit; font-size: calc(var(--r-tt, 30px) * 1.12); padding: 12px 20px; border-radius: 14px; border: 2px solid currentColor;\n' +
+      '  background: var(--r-sel-bg, transparent); color: var(--r-sel-color, inherit); }\n' +
+      '.iv-rsvp-input { flex: 1 1 100%; font: inherit; font-size: calc(var(--r-tt, 30px) * 1.06); padding: 16px 22px; border-radius: 14px; border: 2px solid currentColor;\n' +
+      '  background: var(--r-sel-bg, transparent); color: var(--r-sel-color, inherit); text-align: center; }\n' +
+      '.iv-rsvp-botones { display: flex; gap: 22px; justify-content: var(--r-justify, center); flex-wrap: wrap; }\n' +
+      '.iv-rsvp-botones button { font: inherit; font-size: var(--r-btn-size, 26px); letter-spacing: .09em; text-transform: var(--r-btn-case, uppercase);\n' +
+      '  padding: 22px 42px; border-radius: var(--r-btn-radius, 999px); border: 2px solid var(--r-btn-border, currentColor); cursor: pointer;\n' +
+      '  background: var(--r-btn-bg, transparent); color: var(--r-btn-color, inherit); }\n' +
+      '.iv-rsvp-botones .iv-rsvp-si { background: var(--r-si-bg, rgba(255,255,255,.14)); color: var(--r-si-color, inherit); }\n' +
+      '.iv-rsvp-botones button:disabled { opacity: .5; cursor: default; }\n' +
+      '.iv-rsvp-msg { margin: 30px 0 0 !important; font-size: var(--r-tt, 30px); line-height: 1.5; opacity: .9; }\n' +
+      '.iv-rsvp-msg:empty { display: none; }\n' +
+      '.iv-rsvp-msg.is-ok { opacity: 1; color: var(--r-ok, inherit); }\n' +
+      '.iv-rsvp-msg.is-error { color: var(--r-err, #e08a82); opacity: 1; }\n' +
+      '.iv-rsvp-wa { display: inline-block; margin-top: 16px; color: inherit; }\n' +
+      '.iv-rsvp-demo { position: absolute; top: 10px; right: 10px; padding: 4px 12px; border-radius: 999px; background: #c9a227; color: #1b140d;\n' +
+      '  font: 700 18px/1.3 Arial, sans-serif; letter-spacing: .08em; }\n';
+  }
+
+  /**
+   * Arma el formulario dentro de «host». opts: { config, datos: {nombre, pases, estado, confirmados}, estado, demo, mensaje }.
+   * estado: formulario | confirmado | no | sin-enlace | sin-servicio | error | guardando.
+   * Devuelve las piezas para que la invitación conecte los botones con el servicio.
+   */
+  function rsvpBuild(doc, host, opts) {
+    var cfg = rsvpNormalize(opts && opts.config), t = cfg.textos, d = (opts && opts.datos) || null;
+    var estado = (opts && opts.estado) || 'formulario';
+    while (host.firstChild) host.removeChild(host.firstChild);
+    host.className = (host.className.indexOf('iv-rsvp') >= 0 ? host.className : (host.className + ' iv-rsvp')).trim();
+    host.setAttribute('style', (host.getAttribute('data-base-style') || host.getAttribute('style') || '').replace(/--r-[^;]+;?/g, '') + ';' + rsvpVars(cfg) +
+      ';--r-justify:' + (cfg.estilo.alinear === 'left' ? 'flex-start' : cfg.estilo.alinear === 'right' ? 'flex-end' : 'center'));
+    function el(tag, cls, padre, texto) {
+      var n = doc.createElement(tag);
+      if (cls) n.className = cls;
+      if (texto !== undefined) n.textContent = texto;
+      (padre || host).appendChild(n);
+      return n;
+    }
+    var out = { host: host, config: cfg };
+    if (opts && opts.demo) el('span', 'iv-rsvp-demo', host, 'DEMO');
+    if (estado === 'sin-enlace' || estado === 'sin-servicio' || !d) {
+      out.msg = el('p', 'iv-rsvp-msg', host, estado === 'sin-servicio' ? t.sinServicio : (opts && opts.mensaje) || t.sinEnlace);
+      return out;
+    }
+    if (d.general) {
+      // pase general: cada persona escribe su nombre; se guarda como un registro aparte de 1 pase
+      out.pases = el('p', 'iv-rsvp-pases', host, t.general);
+      var fg = el('div', 'iv-rsvp-fila', host);
+      out.input = doc.createElement('input');
+      out.input.type = 'text'; out.input.className = 'iv-rsvp-input'; out.input.placeholder = t.generalNombre;
+      out.input.setAttribute('aria-label', t.generalNombre); out.input.maxLength = 120;
+      fg.appendChild(out.input);
+      var bg = el('div', 'iv-rsvp-botones', host);
+      out.si = el('button', 'iv-rsvp-si', bg, t.si); out.no = el('button', 'iv-rsvp-no', bg, t.no);
+      out.si.type = out.no.type = 'button';
+      out.estado = el('p', 'iv-rsvp-estado', host, '');
+      out.msg = el('p', 'iv-rsvp-msg', host, '');
+      return out;
+    }
+    var pases = clamp(Math.round(num(d.pases, 1)), 1, 50);
+    var conf = clamp(Math.round(num(d.confirmados, 0)), 0, pases);
+    var sust = function (s) { return String(s).replace(/\{n\}/g, String(pases)).replace(/\{c\}/g, String(conf)).replace(/\{LETRAS\}|\{letras\}|\{Letras\}|\{PASES\}|\{pases\}|\{Pases\}/g, function (m) { return formatoPases(m, pases); }); };
+    out.nombre = el('p', 'iv-rsvp-nombre', host, d.nombre || '');
+    out.pases = el('p', 'iv-rsvp-pases', host, sust(pases === 1 ? t.pases1 : t.pasesN));
+    out.estado = el('p', 'iv-rsvp-estado', host, '');
+    out.pintarEstado = function (x) {
+      var p = clamp(Math.round(num(x.pases, pases)), 1, 50), c = clamp(Math.round(num(x.confirmados, 0)), 0, p);
+      out.estado.textContent = x.estado === 'Confirmada' ? String(t.yaSi).replace(/\{c\}/g, String(c)).replace(/\{n\}/g, String(p))
+        : x.estado === 'No asistirá' ? t.yaNo : '';
+    };
+    var fila = el('div', 'iv-rsvp-fila', host);
+    el('label', '', fila, t.pregunta);
+    var sel = doc.createElement('select');
+    for (var i = 1; i <= pases; i++) { var op = doc.createElement('option'); op.value = String(i); op.textContent = String(i); sel.appendChild(op); }
+    sel.value = String(Math.max(1, Math.min(pases, conf || pases)));
+    fila.appendChild(sel);
+    out.select = sel;
+    var botones = el('div', 'iv-rsvp-botones', host);
+    out.si = el('button', 'iv-rsvp-si', botones, t.si);
+    out.no = el('button', 'iv-rsvp-no', botones, t.no);
+    out.si.type = out.no.type = 'button';
+    out.msg = el('p', 'iv-rsvp-msg', host, '');
+    var vistaEstado = estado === 'confirmado' ? { estado: 'Confirmada', pases: pases, confirmados: conf || pases }
+      : estado === 'no' ? { estado: 'No asistirá' } : { estado: d.estado, pases: pases, confirmados: conf };
+    out.pintarEstado(vistaEstado);
+    if (estado === 'confirmado') { out.msg.className = 'iv-rsvp-msg is-ok'; out.msg.textContent = t.ok; }
+    else if (estado === 'no') { out.msg.className = 'iv-rsvp-msg is-ok'; out.msg.textContent = t.okNo; }
+    else if (estado === 'error') { out.msg.className = 'iv-rsvp-msg is-error'; out.msg.textContent = (opts && opts.mensaje) || 'No se pudo guardar tu respuesta. Inténtalo de nuevo.'; }
+    else if (estado === 'guardando') { out.si.disabled = out.no.disabled = true; out.msg.textContent = t.guardando; }
+    return out;
+  }
+
+  /* ================================================================ PASE PNG: modelo y dibujo */
+  var CAPA = { x: 0.1, y: 0.4, w: 0.8, fuente: 'Georgia', tam: 0.06, peso: '700', estilo: 'normal', color: '#8c3b2a', alinear: 'center', espaciado: 0, formato: '' };
+  function capaNormalize(raw, base) {
+    var s = raw && typeof raw === 'object' ? raw : {}, d = {}, k;
+    for (k in CAPA) d[k] = CAPA[k];
+    for (k in base) d[k] = base[k];
+    return {
+      visible: s.visible !== false,
+      x: clamp(num(s.x, d.x), -1, 2), y: clamp(num(s.y, d.y), -1, 2), w: clamp(num(s.w, d.w), 0.02, 3),
+      fuente: txt(s.fuente, 120, d.fuente) || d.fuente, tam: clamp(num(s.tam, d.tam), 0.005, 1),
+      peso: ['300', '400', '500', '600', '700', '800', '900'].indexOf(String(s.peso)) >= 0 ? String(s.peso) : d.peso,
+      estilo: s.estilo === 'italic' ? 'italic' : 'normal', color: color(s.color, d.color),
+      alinear: ['left', 'center', 'right'].indexOf(s.alinear) >= 0 ? s.alinear : d.alinear,
+      espaciado: clamp(num(s.espaciado, d.espaciado), -20, 80), formato: txt(s.formato, 120, d.formato) || d.formato
+    };
+  }
+  function paseNormalize(raw) {
+    var s = raw && typeof raw === 'object' ? raw : {}, m = s.muestra || {};
+    return {
+      enabled: s.enabled !== false,
+      nombre: capaNormalize(s.nombre, { x: 0.56, y: 0.43, w: 0.32, tam: 0.055, formato: '{nombre}' }),
+      pases: capaNormalize(s.pases, { x: 0.56, y: 0.56, w: 0.32, tam: 0.045, formato: '{LETRAS} {PASES}' }),
+      sinInvitado: s.sinInvitado === 'texto' ? 'texto' : 'ocultar',
+      textoGeneral: txt(s.textoGeneral, 120, 'PASE GENERAL'),
+      muestra: { nombre: txt(m.nombre, 120, 'Familia Pérez López') || 'Familia Pérez López', pases: clamp(Math.round(num(m.pases, 2)), 1, 50) }
+    };
+  }
+  /** El texto de cada capa para unos datos (o null si no hay invitado y se oculta). */
+  function paseTextos(cfg, datos) {
+    if (!datos) {
+      if (cfg.sinInvitado === 'texto') return { nombre: cfg.textoGeneral, pases: '' };
+      return { nombre: '', pases: '' };
+    }
+    var n = clamp(Math.round(num(datos.pases, 1)), 1, 50);
+    return {
+      nombre: String(cfg.nombre.formato || '{nombre}').replace(/\{nombre\}/g, datos.nombre || '').replace(/\{NOMBRE\}/g, String(datos.nombre || '').toLocaleUpperCase('es')),
+      pases: formatoPases(cfg.pases.formato, n)
+    };
+  }
+  /** Reduce el tamaño hasta que el texto cabe en el ancho de su caja (un nombre largo no se sale del pase). */
+  function ajustarTam(texto, capa, ancho, alto, medir) {
+    var tam = capa.tam * alto;
+    if (!medir || !texto) return tam;
+    var max = capa.w * ancho, w = medir(texto, tam, capa) + capa.espaciado * texto.length;
+    return w > max && w > 0 ? Math.max(6, tam * max / w) : tam;
+  }
+  /**
+   * Dibuja las capas de texto del pase en un <g> o <svg> de tamaño w × h. Devuelve los nodos <text>.
+   * medir(texto, tamaño, capa) → ancho en px (opcional; sin él no se ajusta el tamaño).
+   */
+  function paseDraw(doc, parent, cfg, w, h, datos, medir) {
+    cfg = paseNormalize(cfg);
+    var textos = paseTextos(cfg, datos), nodos = {};
+    ['nombre', 'pases'].forEach(function (clave) {
+      var capa = cfg[clave], t = textos[clave];
+      if (!capa.visible || !t) return;
+      var tam = ajustarTam(t, capa, w, h, medir);
+      var x = capa.alinear === 'center' ? (capa.x + capa.w / 2) * w : capa.alinear === 'right' ? (capa.x + capa.w) * w : capa.x * w;
+      var node = R.svgEl(doc, 'text', {
+        x: x, y: capa.y * h, 'text-anchor': capa.alinear === 'center' ? 'middle' : capa.alinear === 'right' ? 'end' : 'start',
+        'dominant-baseline': 'central', 'font-family': R.fontStack(capa.fuente), 'font-size': tam, 'font-weight': capa.peso,
+        'font-style': capa.estilo, fill: capa.color, 'letter-spacing': capa.espaciado, 'class': 'iv-pase-' + clave, 'data-pase': clave
+      }, parent);
+      node.textContent = t;
+      nodos[clave] = node;
+    });
+    return nodos;
+  }
+  /** Mide con un canvas, igual en el editor y en la invitación. */
+  function medidorCanvas(doc) {
+    var ctx = doc.createElement('canvas').getContext('2d');
+    return function (texto, tam, capa) {
+      ctx.font = (capa.estilo === 'italic' ? 'italic ' : '') + capa.peso + ' ' + tam + 'px ' + R.fontStack(capa.fuente);
+      return ctx.measureText(texto).width;
+    };
+  }
+
+  return {
+    enLetras: enLetras, formatoPases: formatoPases,
+    rsvp: { TEXTOS: RSVP_TEXTOS, ESTILO: RSVP_ESTILO, ESTADOS: RSVP_ESTADOS, normalize: rsvpNormalize, css: rsvpCss, build: rsvpBuild, vars: rsvpVars },
+    pase: { normalize: paseNormalize, textos: paseTextos, draw: paseDraw, medidor: medidorCanvas, capa: capaNormalize }
+  };
+};
+
+var ivWebRuntime = function ivWebRuntime(R, UI, INV) {
   'use strict';
   var design = window.INVITAVECTOR_DESIGN;
   if (!design) return;
@@ -1665,6 +2037,12 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
     if (o.buttonConfig && o.buttonConfig.enabled) {
       el.className += ' iv-button'; el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0');
       el.setAttribute('aria-label', String(o.buttonConfig.label || o.name || 'Botón'));
+      // 0.14.3: un elemento convertido en reproductor se anuncia como tal a los lectores de pantalla
+      if (o.buttonConfig.action && o.buttonConfig.action.type === 'music-player') {
+        el.setAttribute('aria-label', String((o.buttonConfig.music && o.buttonConfig.music.label) || 'Reproducir o pausar la música'));
+        el.setAttribute('aria-pressed', 'false');
+        el.setAttribute('data-music-state', 'idle');
+      }
     }
 
     if (o.type === 'uibtn') {
@@ -1686,6 +2064,7 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
       return el;
     }
     if (o.papel) el.setAttribute('data-papel', String(o.papel));
+    if (o.papel === 'rsvp') el.ivRsvp = o.rsvp || null;   // 0.14.3: diseño propio del formulario
     if (o.type === 'galeria') {
       /* Carrusel de verdad: se arrastra con el dedo, tiene puntos, flechas, avance automático y
          la foto se abre a pantalla completa. Nada de esto depende de que haya servicio. */
@@ -1706,8 +2085,7 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
         var im = doc.createElement('img');
         im.src = f.src;
         im.alt = f.pie || '';
-        im.loading = 'lazy';
-        im.decoding = 'async';
+        im.loading = i === 0 ? 'eager' : 'lazy';
         im.style.objectFit = g.ajuste === 'contain' ? 'contain' : 'cover';
         d.appendChild(im);
         if (g.pies && f.pie) {
@@ -1818,33 +2196,30 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
         media.alt = o.name || '';
         media.draggable = false;
         media.decoding = 'async';
-        if (spaceName === 'invitation') media.loading = 'lazy'; // todo el contenido espera a acercarse al viewport
-        if (spaceName === 'invitation' && R.num(o.y) > 1200) media.fetchPriority = 'low';
+        if (spaceName === 'invitation' && R.num(o.y) > 3000) media.loading = 'lazy';   // las imágenes lejanas se cargan al acercarse
       } else {
         media.muted = o.muted !== false;
         if (media.muted) media.setAttribute('muted', '');
         media.loop = o.loop !== false;
         media.playsInline = true;
         media.setAttribute('playsinline', '');
-        // La portada necesita solo metadatos para mostrar el primer fotograma. El video de
-        // fondo y cualquier video del contenido esperan hasta que realmente deban reproducirse.
-        if (spaceName === 'intro') {
-          media.preload = 'metadata';
-          media.poster = 'assets/intro_poster.webp';
-          media.src = o.src;
-        } else {
-          media.preload = 'none';
-          media.poster = 'assets/background_poster.webp';
-          media.setAttribute('data-iv-src', o.src);
-        }
+        media.preload = 'auto';
         if (o.autoplay !== false) media.setAttribute('data-autoplay', 'true');
         else media.controls = true;   // sin reproducción automática, el invitado necesita los controles
         /* Si el navegador no sabe decodificar el archivo, la invitación quedaba en blanco sin decir nada:
            ni el invitado ni quien la diseñó sabían qué había pasado. Ahora aparece un aviso en su lugar. */
         media.addEventListener('error', function () { mediaFailed(el, o); });
       }
-      if (o.type === 'image') media.src = o.src;
+      media.src = o.src;
       el.appendChild(media);
+      // 0.14.3: pase PNG personalizado — el nombre y los pases van encima, en el mismo espacio que el editor
+      if (o.type === 'image' && o.pase && o.pase.enabled !== false && INV) {
+        var capaPase = R.svgEl(doc, 'svg', { width: Math.max(1, w), height: Math.max(1, h), viewBox: '0 0 ' + Math.max(1, w) + ' ' + Math.max(1, h), 'class': 'iv-pase-capa', 'aria-hidden': 'true' }, el);
+        capaPase.setAttribute('style', 'position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none');
+        var registroPase = { o: o, svg: capaPase, w: w, h: h, el: el };
+        pases.push(registroPase);
+        dibujarPase(registroPase, null);
+      }
     } else {
       var svg = R.svgEl(doc, 'svg', { width: Math.max(1, w), height: Math.max(1, h) }, el);
       var defs = R.svgEl(doc, 'defs', null, svg);
@@ -2077,6 +2452,34 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
     return record;
   }
 
+  /** 0.14.3 — un elemento cualquiera (imagen, forma, texto) convertido en reproductor de música.
+      Conserva su apariencia; los estados se ven con data-music-state (idle | playing | paused | waiting | error)
+      y, si se eligió, cambiando la imagen. Usa el reproductor único: nunca suenan dos pistas a la vez. */
+  function buildButtonPlayer(o, el, button) {
+    var m = button.music || {};
+    var record = { id: o.id, src: m.src || '', config: { volume: m.volume, loop: m.loop }, element: el };
+    var img = el.querySelector('img');
+    var original = img ? img.getAttribute('src') : '';
+    var jugado = false, ultimo = '';
+    if (m.look && m.look !== 'none') el.className += ' iv-mb-' + m.look;
+    if (!record.src) el.setAttribute('data-music-state', 'error');
+    // se precargan las imágenes de estado para que el cambio sea instantáneo
+    [m.playingSrc, m.pausedSrc].forEach(function (src) { if (src) { var pre = new Image(); pre.src = src; } });
+    player.onChange(function (st) {
+      var mio = player.isCurrent(record);
+      var sonando = st.playing && mio;
+      if (sonando) jugado = true;
+      var estado = !record.src ? 'error' : sonando ? 'playing' : (mio && st.blocked) ? 'waiting' : (mio && st.error) ? 'error' : jugado ? 'paused' : 'idle';
+      if (estado === ultimo) return;
+      ultimo = estado;
+      el.setAttribute('data-music-state', estado);
+      el.setAttribute('aria-pressed', sonando ? 'true' : 'false');
+      if (img && m.look === 'swap') img.setAttribute('src', sonando && m.playingSrc ? m.playingSrc : (estado === 'paused' && m.pausedSrc) ? m.pausedSrc : original);
+    });
+    musicRecords.push(record);
+    return record;
+  }
+
   /* ---------------------------------------------------------------- el invitado y su pase
      Si la dirección trae ?i=<codigo>, se le pregunta al servicio quién es, y su nombre, su
      mensaje y sus pases entran en los textos marcados. Sin código, o sin servicio, la invitación
@@ -2084,6 +2487,16 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
 
   var personalizables = [];
   var invitado = null;
+  var pases = [];
+  var medirPase = INV ? INV.pase.medidor(doc) : null;
+  /** Dibuja (o vuelve a dibujar) las capas de un pase con los datos del invitado, o sin invitado. */
+  function dibujarPase(rec, datos) {
+    while (rec.svg.firstChild) rec.svg.removeChild(rec.svg.firstChild);
+    INV.pase.draw(doc, rec.svg, rec.o.pase, rec.w, rec.h, datos, medirPase);
+    var t = INV.pase.textos(INV.pase.normalize(rec.o.pase), datos);
+    rec.el.setAttribute('aria-label', (rec.o.name || 'Pase') + (t.nombre ? ': ' + t.nombre : '') + (t.pases ? ' · ' + t.pases : ''));
+    rec.el.setAttribute('role', 'img');
+  }
 
   function medidor() {
     var lienzo = doc.createElement('canvas'), ctx = lienzo.getContext('2d');
@@ -2091,6 +2504,10 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
       return function (texto) {
         ctx.font = (o.fontStyle || 'normal') + ' ' + (o.fontWeight || '400') + ' ' +
           R.num(o.fontSize, 52) + 'px ' + (o.fontFamily || 'serif');
+        if (R.textoAvanzado(o)) {   // 0.14.1: misma medida que el editor (kerning y espaciado)
+          ctx.fontKerning = o.kerning === 'none' ? 'none' : 'auto';
+          return ctx.measureText(texto).width + R.num(o.letterSpacing) * String(texto).length;
+        }
         return ctx.measureText(texto).width;
       };
     };
@@ -2103,6 +2520,7 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
       if (k === 'nombre') return datos.nombre || '';
       if (k === 'mensaje') return datos.mensaje || '';
       if (k === 'pases') return String(datos.pases || '');
+      if (k === 'pasesenletra') return datos.pases && INV ? INV.formatoPases('{LETRAS} {PASES}', datos.pases) : '';
       if (k === 'evento') return (datos.evento && datos.evento.nombre) || '';
       return todo;   // una marca desconocida se deja tal cual, para que se vea y se pueda corregir
     });
@@ -2112,12 +2530,14 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
     personalizables.forEach(function (p) {
       var copia = Object.assign({}, p.o, { text: sustituir(p.o.text, datos) });
       copia.lines = R.layoutText(copia, hacerMedida(copia));
+      if (R.textoAvanzado(copia)) { var mide = hacerMedida(copia); copia.layout = R.composeText(copia, R.layoutTextFull(copia, mide), mide); }
       while (p.svg.firstChild) p.svg.removeChild(p.svg.firstChild);
       var defs = R.svgEl(doc, 'defs', null, p.svg);
       R.drawVector(doc, copia, p.svg, { defs: defs, idPrefix: 'ivg_', lines: copia.lines });
     });
     body.setAttribute('data-invitado', datos.nombre || '');
   }
+  function personalizarPases(datos) { pases.forEach(function (rec) { dibujarPase(rec, datos && datos.nombre ? datos : null); }); }
 
   /** Deja los textos sin marcas cuando se abre la invitación sin enlace personal. */
   function despersonalizar() {
@@ -2138,65 +2558,38 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
     return caja;
   }
 
-  function prepararRsvp(datos, aviso) {
-    if (!window.Kodex || !Kodex.cfg || !Kodex.cfg.endpoint) return;
-    var host = nodoRsvp();
-    host.classList.add('iv-rsvp');
-
-    function el(tag, cls, padre, texto) {
-      var n = doc.createElement(tag);
-      if (cls) n.className = cls;
-      if (texto !== undefined) n.textContent = texto;
-      (padre || host).appendChild(n);
-      return n;
-    }
-
-    if (!datos) {
-      el('p', 'iv-rsvp-msg', host, aviso ||
-        'Para confirmar tu asistencia abre el enlace personal que te enviaron los organizadores.');
-      return;
-    }
-
-    el('p', 'iv-rsvp-nombre', host, datos.nombre);
-    el('p', 'iv-rsvp-pases', host,
-      datos.pases === 1 ? 'Tienes 1 pase reservado.' : 'Tienes ' + datos.pases + ' pases reservados.');
-
-    var ya = el('p', 'iv-rsvp-estado', host, '');
-    function pintarEstado(d) {
-      if (d.estado === 'Confirmada') ya.textContent = 'Confirmaste ' + d.confirmados + ' de ' + d.pases + '. Gracias.';
-      else if (d.estado === 'No asistirá') ya.textContent = 'Indicaste que no podrás acompañarnos.';
-      else ya.textContent = '';
-    }
-    pintarEstado(datos);
-
-    var fila = el('div', 'iv-rsvp-fila', host);
-    el('label', '', fila, '¿Cuántas personas asistirán?');
-    var cuantos = doc.createElement('select');
-    for (var i = 1; i <= datos.pases; i++) {
-      var op = doc.createElement('option');
-      op.value = String(i); op.textContent = String(i);
-      cuantos.appendChild(op);
-    }
-    cuantos.value = String(Math.max(1, Math.min(datos.pases, datos.confirmados || 1)));
-    fila.appendChild(cuantos);
-
-    var botones = el('div', 'iv-rsvp-botones', host);
-    var si = el('button', 'iv-rsvp-si', botones, 'Sí, asistiré');
-    var no = el('button', 'iv-rsvp-no', botones, 'No podré asistir');
-    var msg = el('p', 'iv-rsvp-msg', host, '');
+  /** 0.14.3: el formulario lo arma el mismo código que lo dibuja en el lienzo del editor (invitado-core). */
+  function prepararRsvp(datos, aviso, modo) {
+    var marcado = doc.querySelector('[data-papel="rsvp"]');
+    var conServicio = !!(window.Kodex && Kodex.cfg && Kodex.cfg.endpoint);
+    if (!INV || (!conServicio && !modo && !marcado)) return;
+    var host = nodoRsvp(), cfg = (marcado && marcado.ivRsvp) || null, demo = modo === 'demo';
+    if (!conServicio && !demo) { INV.rsvp.build(doc, host, { config: cfg, estado: 'sin-servicio' }); return; }
+    if (!datos) { INV.rsvp.build(doc, host, { config: cfg, estado: 'sin-enlace', mensaje: aviso, demo: demo }); return; }
+    var f = INV.rsvp.build(doc, host, { config: cfg, datos: datos, estado: 'formulario', demo: demo });
+    var t = f.config.textos;
+    if (datos.general) { prepararGeneral(f, t); return; }
 
     function responder(asistira) {
-      si.disabled = no.disabled = true;
-      msg.className = 'iv-rsvp-msg';
-      msg.textContent = 'Guardando tu respuesta…';
-      Kodex.responder(Kodex.codigoDeLaUrl(), asistira, asistira ? cuantos.value : 0).then(function (d) {
-        si.disabled = no.disabled = false;
-        pintarEstado(d);
-        msg.className = 'iv-rsvp-msg is-ok';
-        msg.textContent = asistira
-          ? 'Tu confirmación quedó registrada.'
-          : 'Registramos que no podrás acompañarnos. Gracias por avisar.';
-        if (d.whatsapp) {
+      f.si.disabled = f.no.disabled = true;
+      f.msg.className = 'iv-rsvp-msg';
+      f.msg.textContent = t.guardando;
+      var cuantos = asistira ? Number(f.select.value) : 0;
+      var peticion = demo
+        // DEMO: la respuesta no viaja a ningún servicio; se aplica la misma regla de pases para poder probarla
+        ? new Promise(function (ok, mal) {
+            setTimeout(function () {
+              if (asistira && cuantos > datos.pases) mal(new Error('Tienes ' + datos.pases + ' pases y estás confirmando ' + cuantos + '. Ajusta la cantidad.'));
+              else ok({ nombre: datos.nombre, pases: datos.pases, estado: asistira ? 'Confirmada' : 'No asistirá', confirmados: cuantos, demo: true });
+            }, 350);
+          })
+        : Kodex.responder(Kodex.codigoDeLaUrl(), asistira, cuantos);
+      peticion.then(function (d) {
+        f.si.disabled = f.no.disabled = false;
+        f.pintarEstado(d);
+        f.msg.className = 'iv-rsvp-msg is-ok';
+        f.msg.textContent = (asistira ? t.ok : t.okNo) + (demo ? ' (DEMO: no se guardó en ningún servicio)' : '');
+        if (d.whatsapp && !demo) {
           var texto = (d.mensaje || 'Hola, confirmo mi asistencia.') +
             '\n\nNombre: ' + d.nombre +
             '\nPases asignados: ' + d.pases +
@@ -2206,35 +2599,69 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
           a.href = Kodex.enlaceWhatsApp(d.whatsapp, texto);
           a.target = '_blank'; a.rel = 'noreferrer';
           a.textContent = 'Avisar también por WhatsApp';
-          msg.appendChild(doc.createElement('br'));
-          msg.appendChild(a);
+          f.msg.appendChild(doc.createElement('br'));
+          f.msg.appendChild(a);
           // se abre solo, pero la respuesta ya quedó guardada aunque el invitado cierre WhatsApp
           try { window.open(a.href, '_blank', 'noopener'); } catch (e) { /* el enlace queda a mano */ }
         }
       }).catch(function (e) {
-        si.disabled = no.disabled = false;
-        msg.className = 'iv-rsvp-msg is-error';
-        msg.textContent = e.message;
+        f.si.disabled = f.no.disabled = false;
+        f.msg.className = 'iv-rsvp-msg is-error';
+        f.msg.textContent = e.message;
       });
     }
-    si.addEventListener('click', function () { responder(true); });
-    no.addEventListener('click', function () { responder(false); });
+    f.si.addEventListener('click', function () { responder(true); });
+    f.no.addEventListener('click', function () { responder(false); });
+  }
+
+  /** 0.14.3: pase general — una persona escribe su nombre y confirma; el servicio crea su propio registro. */
+  function prepararGeneral(f, t) {
+    function responder(asistira) {
+      var nombre = String(f.input.value || '').trim();
+      if (nombre.length < 3) { f.msg.className = 'iv-rsvp-msg is-error'; f.msg.textContent = t.generalNombre + '.'; f.input.focus(); return; }
+      f.si.disabled = f.no.disabled = true; f.msg.className = 'iv-rsvp-msg'; f.msg.textContent = t.guardando;
+      Kodex.registrarGeneral(Kodex.codigoDeLaUrl(), nombre, asistira).then(function (d) {
+        f.input.disabled = true;
+        f.msg.className = 'iv-rsvp-msg is-ok';
+        f.msg.textContent = (asistira ? t.ok : t.okNo) + ' ';
+        // su enlace personal, por si quiere cambiar la respuesta después
+        var a = doc.createElement('a'); a.className = 'iv-rsvp-wa'; a.href = Kodex.enlaceDe(d.codigo); a.textContent = 'Guarda tu enlace personal para cambiar tu respuesta';
+        f.msg.appendChild(doc.createElement('br')); f.msg.appendChild(a);
+        try { window.localStorage.setItem('weddit-general-' + Kodex.codigoDeLaUrl(), d.codigo); } catch (e) { /* sin almacenamiento */ }
+      }).catch(function (e) {
+        f.si.disabled = f.no.disabled = false;
+        f.msg.className = 'iv-rsvp-msg is-error'; f.msg.textContent = e.message;
+      });
+    }
+    f.si.addEventListener('click', function () { responder(true); });
+    f.no.addEventListener('click', function () { responder(false); });
   }
 
   function arrancarInvitado() {
-    if (!window.Kodex || !Kodex.cfg || !Kodex.cfg.endpoint) { if (personalizables.length) despersonalizar(); return; }
+    // Previsualización con un invitado DEMO: datos de ejemplo, rotulados, que no tocan ningún servicio.
+    if (options.demo && options.demo.nombre) {
+      invitado = { nombre: String(options.demo.nombre), mensaje: String(options.demo.mensaje || ''), pases: Math.max(1, Math.min(50, Math.floor(Number(options.demo.pases) || 1))), estado: 'Pendiente', confirmados: 0, evento: {} };
+      if (personalizables.length) personalizar(invitado);
+      personalizarPases(invitado);
+      prepararRsvp(invitado, '', 'demo');
+      return;
+    }
+    if (!window.Kodex || !Kodex.cfg || !Kodex.cfg.endpoint) { if (personalizables.length) despersonalizar(); personalizarPases(null); prepararRsvp(null); return; }
     var codigo = Kodex.codigoDeLaUrl();
-    if (!codigo) { if (personalizables.length) despersonalizar(); prepararRsvp(null); return; }
+    if (!codigo) { if (personalizables.length) despersonalizar(); personalizarPases(null); prepararRsvp(null); return; }
     Kodex.ver(codigo).then(function (d) {
       invitado = d;
       if (personalizables.length) personalizar(d);
+      personalizarPases(d);
       prepararRsvp(d);
       layoutSoon();
     }).catch(function (e) {
       if (personalizables.length) despersonalizar();
+      personalizarPases(null);
       prepararRsvp(null, e.message);
     });
   }
+
 
   /** Una foto a pantalla completa, con sus flechas y cierre. Se reutiliza para todas las galerías. */
   function abrirGrande(fotos, desde, g) {
@@ -2390,6 +2817,19 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
     else if (action.type === 'scroll-to') { if (list[0] && list[0].scrollIntoView) list[0].scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (action.type === 'open-invitation') open(action.transition);
     else if (action.type === 'start-intro') escena.arrancar(action.transition);
+    else if (action.type === 'music-player') {
+      var propio = musicOf(source);
+      if (!propio) return;
+      if (!propio.src) { source.setAttribute('data-music-state', 'error'); if (window.console) console.warn('Weddit: este botón no tiene audio cargado.'); return; }
+      player.toggle(propio);
+    }
+    else if (action.type === 'toggle-media') list.forEach(function (el) {
+      var record = musicOf(el);
+      if (record) { player.toggle(record); return; }
+      var media = el.matches && el.matches('video,audio') ? el : el.querySelector && el.querySelector('video,audio');
+      if (!media) return;
+      if (media.paused) { var p = media.play(); if (p && p.catch) p.catch(function () {}); } else media.pause();
+    });
     else if (action.type === 'play-media' || action.type === 'pause-media') list.forEach(function (el) {
       // botón de música: lo gestiona el reproductor único de la invitación
       var record = musicOf(el);
@@ -2465,6 +2905,7 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
       var object = record.object, el = record.element;
       var effects = Array.isArray(object.effects) ? object.effects : [];
       var button = (object.type === 'music' || object.type === 'uibtn' || object.type === 'switch') ? null : object.buttonConfig;
+      if (button && button.enabled && button.action && button.action.type === 'music-player') buildButtonPlayer(object, el, button);
       if (button && button.enabled) {
         var action = button.action || { type: 'none' };
         el.addEventListener('click', function (event) { event.preventDefault(); event.stopPropagation(); runAction(el, action); });
@@ -2519,25 +2960,10 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
     layoutPending = window.requestAnimationFrame(function () { layoutPending = 0; layout(); });
   }
 
-  function loadDeferredVideo(video) {
-    var source = video && video.getAttribute('data-iv-src');
-    if (source && !video.getAttribute('src')) {
-      video.setAttribute('src', source);
-      video.removeAttribute('data-iv-src');
-      try { video.load(); } catch (error) { /* el navegador puede cargarlo al reproducir */ }
-    }
-  }
-
-  function playVideo(video) {
-    loadDeferredVideo(video);
-    var promise = video.play();
-    if (promise && promise.catch) promise.catch(function () { /* un rechazo no debe detener el resto de la invitación */ });
-  }
-
   function playVideos(host, play) {
     var list = host.querySelectorAll('video[data-autoplay]');
     for (var i = 0; i < list.length; i++) {
-      if (play) playVideo(list[i]);
+      if (play) { var promise = list[i].play(); if (promise && promise.catch) promise.catch(function () { /* el navegador exige un gesto del usuario */ }); }
       else list[i].pause();
     }
   }
@@ -2610,7 +3036,7 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
     if (!('IntersectionObserver' in window)) { playVideos(content, true); return; }
     var observer = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {
-        if (entry.isIntersecting) playVideo(entry.target);
+        if (entry.isIntersecting) { var promise = entry.target.play(); if (promise && promise.catch) promise.catch(function () {}); }
         else entry.target.pause();
       });
     }, { threshold: 0.05 });
@@ -2877,33 +3303,11 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
       estado: function () { return estado; },
       marcarAbierta: function () { estado = 'opened'; },
       colocarAlPrincipio: colocarAlPrincipio,
-      reiniciar: function () {
-        limpiarVigilantes();
-        estado = 'idle';
-        body.classList.remove('iv-intro-playing', 'iv-intro-finishing');
-        colocarAlPrincipio();
-      },
       arrancar: arrancar,
       esperarFinal: esperarFinal,
       omitir: omitir
     };
   })();
-
-  // Permite que el sello al final de la invitación cierre el sobre y devuelva al primer fotograma.
-  api.close = function () {
-    if (!opened) return false;
-    player.pause();
-    playVideos(fixedBg, false);
-    opened = false;
-    escena.reiniciar();
-    body.classList.remove('iv-opened', 'iv-no-intro', 'iv-intro-playing', 'iv-intro-finishing');
-    body.classList.add('iv-locked');
-    introHost.setAttribute('aria-hidden', 'false');
-    window.scrollTo(0, 0);
-    fire('wedditstudio:close');
-    fire('invitavector:close');
-    return true;
-  };
 
   /* El botón de apertura: aparece y desaparece en los segundos configurados, y «Activar botón» decide
      aparte si responde al invitado. Desactivado se ve igual, pero no hace nada: así se puede diseñar
@@ -2963,7 +3367,7 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
          un botón de apertura lo normal es querer que el invitado pulse ahí y no en cualquier sitio. */
       var sueltaLibre = escenaCfg.tapAnywhere !== false ? !!escenaCfg.tapAnywhere : false;
       var mandaElBoton = !!(cfgBoton && cfgBoton.objectId && cfgBoton.enabled);
-      var portadaPulsable = sueltaLibre || mandaElBoton;
+      var portadaPulsable = sueltaLibre || !mandaElBoton;
       if (portadaPulsable) {
         introHost.setAttribute('role', 'button');
         introHost.setAttribute('tabindex', '0');
@@ -3004,6 +3408,6 @@ var ivWebRuntime = function ivWebRuntime(R, UI) {
   fire('wedditstudio:ready'); fire('invitavector:ready');
 };
 
-function start() { var R = ivRenderCore(); ivWebRuntime(R, ivUiCore(R)); }
+function start() { var R = ivRenderCore(); ivWebRuntime(R, ivUiCore(R), ivInvitadoCore(R)); }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

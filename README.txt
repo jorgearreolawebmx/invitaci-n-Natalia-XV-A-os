@@ -1,8 +1,8 @@
-WEDDIT STUDIO 0.14.0 — BASE WEB DE LA INVITACIÓN
+WEDDIT STUDIO 0.14.3 — BASE WEB DE LA INVITACIÓN
 ======================================================
 
-Proyecto: Weddit Studio - Sin título
-Exportado: 2026-11-27T19:28:27.537Z
+Proyecto: Invitación Natalia Guadalupe — XV años
+Exportado: 2026-12-02T08:59:41.308Z
 
 CÓMO VERLA
 - Extrae el ZIP completo en una carpeta y haz doble clic en index.html. No necesita servidor ni conexión:
@@ -13,18 +13,17 @@ CÓMO VERLA
 
 ARCHIVOS
 - index.html   estructura de la página.
-- styles.css   estilos generales y controles adaptados a la invitación.
-- script.js    construye la página a partir del diseño.
-- custom.js    música, apertura al tocar el sello, salto de intro, animaciones al desplazarse y confirmación por WhatsApp.
-- design.js    el diseño como window.WEDDIT_STUDIO_DESIGN.
+- styles.css   estilos. Arriba están las variables: ancho de la columna y colores exteriores.
+- script.js    construye la página a partir del diseño. Es el mismo código de dibujo que usa el editor.
+- design.js    el diseño como window.INVITAVECTOR_DESIGN (lo lee script.js).
 - design.json  el mismo diseño en JSON, para otras herramientas.
-- assets/      imágenes, videos y la pista «Rather Be (Instrumental)».
+- assets/      19 recurso(s): imágenes, videos y fuentes, copiados sin recodificar.
 
 LOS TRES ESPACIOS
 - INTRO (1080 × 1920 px): portada a pantalla completa. Modo de entrada: tap; transición: fade.
 - FONDO FIJO (1080 × 1920 px): UNA pantalla. Queda fija dentro de la columna móvil
   (position: sticky), detrás del contenido. No se alarga con la invitación ni cubre los márgenes exteriores.
-- INVITACIÓN (1080 × 8880 px): contenido largo que se desplaza por encima del fondo.
+- INVITACIÓN (1080 × 14500 px): contenido largo que se desplaza por encima del fondo.
   Lo que quedó fuera de la mesa en el editor no se exporta.
 
 CÓMO PROGRAMAR INTERACCIONES
@@ -67,26 +66,7 @@ LIMITACIONES DE ESTA VERSIÓN
 Para seguir diseñando, conserva project.json o el archivo editable .xalli.
 
 
-PERSONALIZACIONES DE ESTA INVITACIÓN
-- El sello de lacre de la portada es el botón invisible que inicia la animación del sobre.
-- La indicación «Toca el sello para abrir» y el enlace de texto «Saltar introducción» aparecen en la portada.
-- El icono musical superior activa y pausa «Rather Be (Instrumental)» al tocarlo.
-- Los objetos de la invitación aparecen progresivamente al entrar en pantalla, en orden de arriba hacia abajo.
-- La confirmación permite seleccionar «Sí, asistiré» o «No podré asistir», escribir un nombre y abrir WhatsApp
-  con el mensaje preparado para el número +52 55 3555 5549. El invitado debe pulsar Enviar dentro de WhatsApp.
-
-
-MODIFICACIONES ADICIONALES
-- El sello de lacre del final cierra la invitación y devuelve al sobre; desde el sello de la portada se puede abrir de nuevo.
-- Los iconos de ubicación se pueden pulsar para abrir Google Maps. Sus avisos con flechas aparecen intermitentemente al entrar en cada apartado.
-- El video de fondo se ajustó al lienzo 9:16 para mostrar mejor los elementos laterales.
-- Se añadió una galería carrusel con las seis fotografías de infancia proporcionadas: permite deslizar, usar flechas, avanzar automáticamente cada 5 segundos y ampliar una foto al tocarla.
-- Se redujo el espacio sobrante al final y se acercó el sello de cierre a la sección de confirmación.
-
-OPTIMIZACION PARA GITHUB PAGES
-- El proyecto funciona como sitio estático: no requiere servidor, PHP, Node ni base de datos.
-- Mantén index.html, styles.css, design.js, script.js, custom.js y la carpeta assets juntos en el directorio publicado.
-- Las rutas de recursos son relativas para funcionar tanto en el dominio principal como en una URL de repositorio de GitHub Pages.
-- Las imágenes se optimizaron a WebP conservando transparencia; los videos se redujeron y se muestran con poster mientras esperan su reproducción.
-- El video del fondo se solicita después de abrir la invitación y la canción solo al primer toque. Esto reduce las descargas y la decodificación durante la portada.
-- El formulario de confirmación abre WhatsApp con el mensaje preparado; el invitado debe pulsar Enviar en WhatsApp.
+ACTUALIZACIÓN VISUAL
+- Las seis fotografías infantiles están recortadas en círculos con un marco doble dorado.
+- Se añadió un mensaje de despedida debajo del sello de cera al final de la invitación.
+- La exportación mantiene todas las rutas relativas para funcionar en GitHub Pages.
